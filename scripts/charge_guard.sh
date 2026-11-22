@@ -10,6 +10,7 @@ LAST_KEY=""
 LAST_MISSING=""
 LAST_VOLT=""
 TICKS=0
+SNAPSHOT_DONE=0
 
 # ============================================================================
 
@@ -172,7 +173,9 @@ apply_once() {
     echo 1 > "$XBT/state/direct_control_active" 2>/dev/null
     return $?
   fi
-  policy_restore
+  if [ -f "$XBT/state/policy_was_on" ] || [ "$(cat "$XBT/state/policy_suspended" 2>/dev/null)" = "1" ]; then
+    policy_restore
+  fi
 
   _cur_nodes=$(direct_current_nodes)
   if [ -z "$_cur_nodes" ]; then
@@ -182,8 +185,11 @@ apply_once() {
     return 1
   fi
   LAST_MISSING=0
-  snapshot_current_limit
-  snapshot_control_limit
+  if [ "$SNAPSHOT_DONE" != "1" ]; then
+    snapshot_current_limit
+    snapshot_control_limit
+    SNAPSHOT_DONE=1
+  fi
 
   _mode=$(power_now)
   TICKS=$((TICKS + 1))
@@ -504,5 +510,5 @@ while true; do
 
   [ "$_st" != "Discharging" ] && DISC_SINCE=""
   LAST_ST="$_st"
-  sleep 1
+  sleep 2
 done
