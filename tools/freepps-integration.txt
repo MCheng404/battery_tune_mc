@@ -1,0 +1,27 @@
+FreePPS runtime bundled in bin/freepps
+======================================
+
+Source      : FreePPS v1.7.5-beta.1 (github.com/Seyud/FreePPS, author @瓦力喀/@Seyud)
+Upstream SHA: ab3da3c6eef0312672ae6310498e98e7010d330646c7a7ee8ef78744922cd43c (421,656 B)
+Bundled SHA : 32757ea2bdc06581339f9fafa9cb9e8dc3e3fb547fcb9af1e46a7b8cc9307c3e (421,656 B)
+
+Why it is patched
+-----------------
+v1.7.5 hardcodes the module directory as /data/adb/modules/FreePPS (matching
+upstream id=FreePPS). This toolbox vendors the daemon as bin/freepps inside
+battery_tune_mc and keeps its runtime state in /data/adb/modules/freepps, which
+is what the 1.7.x builds before this release used.
+
+Patch applied: 4 occurrences of "/data/adb/modules/FreePPS" replaced with
+"/data/adb/modules/freepps" (identical byte length, 7 -> 7 chars), so the file
+size and all offsets stay unchanged. Nothing else in the binary is modified.
+
+Verification after patching
+---------------------------
+- ELF64 aarch64 PIE, same as upstream, size unchanged at 421,656 B.
+- Started via scripts/freepps.sh on -> process alive, /sys/class/qcom-battery/pd_verifed = 1.
+- free flag toggle (0/1) read from /data/adb/modules/freepps/free as expected.
+
+When syncing a future upstream release, re-run this replacement and re-check the
+occurrence count before dropping the new binary in. If upstream ever ships a
+path of a different length, rebuild from source instead of editing bytes.

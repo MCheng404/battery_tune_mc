@@ -1,6 +1,6 @@
 id=battery_tune_mc
 name=电池解容工具箱
-version=20261203b
-versionCode=202612031
+version=20261203c
+versionCode=202612032
 author=@Maocat
-description=电池解容 · 云控屏蔽 · APL 自适应功率爬坡 · 温度墙/动态充电 · 四档刷新率 120/132/144/165Hz · 触控采样300Hz · 四季/节日自动主题 ｜ 仅适配小米15 Pro (haotian) · 新系统 DTBO 基座 · 事件驱动低占用
+description=电池解容 · 云控屏蔽 · APL 自适应功率爬坡 · 温度墙/动态充电 · 四档刷新率 120/132/144/165Hz · 触控采样300Hz · 公版PPS v1.7.5 · 四季/节日自动主题 ｜ 仅适配小米15 Pro (haotian) · 新系统 DTBO 基座 · 事件驱动低占用

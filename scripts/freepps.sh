@@ -10,9 +10,16 @@ QCOM=/sys/class/qcom-battery/pd_verifed
 MTK=/sys/class/Charging_Adapter/pd_adapter/usbpd_verifed
 
 is_foreign() {
-  [ -f "$FP_PROP" ] || return 1
-  grep -q '^id=freepps_rt$' "$FP_PROP" && return 1
-  [ -f "$FP/service.sh" ] || [ -f "$FP/post-fs-data.sh" ]
+  # Upstream ships as id=FreePPS -> /data/adb/modules/FreePPS, our runtime keeps
+  # the lowercase dir. Either one is a real module that must not be shadowed.
+  for _fp in "$FP" /data/adb/modules/FreePPS; do
+    [ -f "$_fp/module.prop" ] || continue
+    grep -q '^id=freepps_rt$' "$_fp/module.prop" 2>/dev/null && continue
+    if [ -f "$_fp/service.sh" ] || [ -f "$_fp/post-fs-data.sh" ]; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 ensure_dir() {

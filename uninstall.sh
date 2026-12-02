@@ -61,17 +61,16 @@ rm -f $XBT/state/cg_last_write_ts $XBT/state/cg_gap_log_ts 2>/dev/null
 rm -f $XBT/state/inf_settled $XBT/state/inf_settle_ts $XBT/state/inf_settle_fail \
       $XBT/state/inf_selfcheck_ts $XBT/state/inf_node_capped 2>/dev/null
 
-FP_DIR=/data/adb/modules/freepps
-if [ -d "$FP_DIR" ]; then
-  if [ -f "$FP_DIR/post-fs-data.sh" ] || [ -f "$FP_DIR/service.sh" ] || [ -f "$FP_DIR/module.prop" ]; then
-    rm -f "$FP_DIR/free" 2>/dev/null
-    log "uninstall: REAL FreePPS module detected -> kept intact (removed only our 'free' flag)"
-  else
-    rm -f "$FP_DIR/free" 2>/dev/null
-    rmdir "$FP_DIR" 2>/dev/null
-    log "uninstall: removed our own freepps state dir"
+for FP_DIR in /data/adb/modules/freepps /data/adb/modules/FreePPS; do
+  [ -d "$FP_DIR" ] || continue
+  if [ -f "$FP_DIR/post-fs-data.sh" ] || [ -f "$FP_DIR/service.sh" ]; then
+    log "uninstall: REAL FreePPS module detected at $FP_DIR -> kept intact"
+    continue
   fi
-fi
+  rm -f "$FP_DIR/free" 2>/dev/null
+  rmdir "$FP_DIR" 2>/dev/null
+  log "uninstall: removed our own freepps state dir ($FP_DIR)"
+done
 
 #     /sys/class/qcom-battery/pd_verifed
 #     /sys/class/Charging_Adapter/pd_adapter/usbpd_verifed
