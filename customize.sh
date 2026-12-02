@@ -530,6 +530,7 @@ set_perm $MODPATH/post-fs-data.sh 0 0 0755
 set_perm $MODPATH/service.sh 0 0 0755
 set_perm $MODPATH/uninstall.sh 0 0 0755
 set_perm $MODPATH/bin/freepps 0 0 0755
+[ -f "$MODPATH/bin/uevent_listener" ] && set_perm $MODPATH/bin/uevent_listener 0 0 0755
 _vlog "文件部署完成"
 
 ui_print " "

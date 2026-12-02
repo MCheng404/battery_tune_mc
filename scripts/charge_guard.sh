@@ -162,6 +162,7 @@ policy_restore() {
 
 apply_once() {
 
+  POLICY_ACTIVE=0
   _sra="$XBT/state/thermal_restore_active"
   if [ -f "$_sra" ]; then
     rm -f "$_sra" 2>/dev/null
@@ -169,6 +170,7 @@ apply_once() {
   fi
 
   if policy_on; then
+    POLICY_ACTIVE=1
     policy_apply_once
     echo 1 > "$XBT/state/direct_control_active" 2>/dev/null
     return $?
@@ -462,6 +464,45 @@ rm -f "$XBT/state/policy_suspended" 2>/dev/null
 echo $$ > "$XBT/state/cg.pid" 2>/dev/null
 date +%s > "$XBT/state/cg_started_ts" 2>/dev/null
 
+# ---------------------------------------------------------------------------
+# Event-driven wakeup.
+#
+# The guard used to run apply_once() every 2 seconds, which forks a pile of
+# cat/grep/date helpers around the clock. power_supply changes are already
+# broadcast by the kernel on NETLINK_KOBJECT_UEVENT, so we block on a FIFO
+# fed by bin/uevent_listener instead:
+#
+#   charger plugged/unplugged or charge status changed -> wake immediately
+#   nothing happening                                 -> wake every 10s for reconcile
+#   policy mode on                                    -> keep 2s (temperature has
+#                                                        no reliable uevent)
+#
+# The FIFO is opened read+write so the open never blocks and the write end
+# stays alive; otherwise the first read would see EOF as soon as the listener
+# restarts.
+# ---------------------------------------------------------------------------
+UEV_FIFO="$XBT/state/uevent.fifo"
+UEV_BIN="$XBT/bin/uevent_listener"
+UEV_OK=0
+UEV_TICKS=0
+
+cg_uev_start() {
+  [ -x "$UEV_BIN" ] || return 1
+  _alive=$(xbt_pids 'battery_tune_mc/bin/uevent_listener' 'battery_tune_mc/bin/uevent_listener')
+  [ -n "$_alive" ] && return 0
+  ( setsid "$UEV_BIN" > "$UEV_FIFO" 2>/dev/null < /dev/null & )
+  return 0
+}
+
+[ -p "$UEV_FIFO" ] || { rm -f "$UEV_FIFO" 2>/dev/null; mkfifo "$UEV_FIFO" 2>/dev/null; }
+if [ -p "$UEV_FIFO" ] && exec 3<> "$UEV_FIFO" 2>/dev/null; then
+  UEV_OK=1
+  cg_uev_start
+  log "charge_guard: event mode on (fifo=$UEV_FIFO)"
+else
+  log "charge_guard: uevent fifo unavailable, fallback to 2s polling"
+fi
+
 while true; do
   apply_once
 
@@ -510,5 +551,22 @@ while true; do
 
   [ "$_st" != "Discharging" ] && DISC_SINCE=""
   LAST_ST="$_st"
-  sleep 2
+
+  if [ "$UEV_OK" = "1" ]; then
+    # Policy mode needs temperature sampling, and temperature has no uevent,
+    # so keep a short tick there. Otherwise wait for a real charger event and
+    # only reconcile every 10s to repair externally rewritten nodes.
+    if [ "$POLICY_ACTIVE" = "1" ]; then
+      _uev_wait=2
+    else
+      _uev_wait=10
+    fi
+    read -r -t "$_uev_wait" _uev_tok <&3 2>/dev/null
+    UEV_TICKS=$((UEV_TICKS + 1))
+    case $((UEV_TICKS % 30)) in
+      1) cg_uev_start >/dev/null 2>&1 ;;
+    esac
+  else
+    sleep 2
+  fi
 done

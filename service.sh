@@ -132,6 +132,11 @@ fi
 # Re-launch so an in-place module update never keeps an old guard process.
 
 if [ "$UNLOCK" = "1" ]; then
+  mkdir -p "$XBT/state" 2>/dev/null
+  [ -p "$XBT/state/uevent.fifo" ] || {
+    rm -f "$XBT/state/uevent.fifo" 2>/dev/null
+    mkfifo "$XBT/state/uevent.fifo" 2>/dev/null
+  }
   xbt_kill 'battery_tune_mc/scripts/charge_guard\.sh' 'battery_tune_mc/scripts/charge_guard.sh'
   ( setsid sh $XBT/scripts/charge_guard.sh >/dev/null 2>&1 < /dev/null & )
   log "service: charge_guard started (direct) for inf"

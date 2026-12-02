@@ -830,13 +830,14 @@ snapshot_control_limit() {
   #
 
   if [ -s "$_snap" ] && grep -qE 'thermal_remove\|1$' "$_snap" 2>/dev/null; then
+    rm -f "$_snap".fix.* 2>/dev/null
     [ -f "$_snap.polluted" ] || cp -f "$_snap" "$_snap.polluted" 2>/dev/null
     _fix="$_snap.fix.$$"
     : > "$_fix" 2>/dev/null
     while IFS= read -r _ln; do
       case "$_ln" in
-        *'|thermal_remove|1') printf '%s\n' "${_ln%1}0" >> "$_fix" ;;
-        *)                    printf '%s\n' "$_ln"      >> "$_fix" ;;
+        *'thermal_remove|1') printf '%s\n' "${_ln%1}0" >> "$_fix" ;;
+        *)                   printf '%s\n' "$_ln"      >> "$_fix" ;;
       esac
     done < "$_snap"
     if [ -s "$_fix" ] && ! grep -qE 'thermal_remove\|1$' "$_fix" 2>/dev/null; then

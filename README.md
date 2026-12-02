@@ -20,6 +20,9 @@ A Magisk / KernelSU / APatch module for the **Xiaomi 15 Pro (haotian)**.
 - **Thermal wall** (`scripts/charge_policy.sh`): optional pause/resume of charge input with hysteresis, using Xiaomi `IMiCharge.setInputSuspendState`.
 - **Dynamic charge policy**: optional SOC/temperature/voltage-based current limiting with four profiles: gentle, balanced, aggressive, and berserk.
 - **Public PPS support**: optional toggle for third-party PD/PPS chargers; replug the charger after changing it.
+- **Event-driven guard** (`scripts/charge_guard.sh` + `bin/uevent_listener`): the guard blocks on a FIFO fed by a kernel `power_supply` uevent listener instead of re-scanning sysfs every second. Charger plug/unplug and charge-status changes wake it immediately; a 10-second reconcile tick repairs nodes rewritten by other processes. Policy mode keeps a 2-second temperature tick because battery temperature has no uevent.
+
+Measured on a Xiaomi 15 Pro: `charge_guard` dropped from roughly 2.1% to 0.2% of one core, and the listener itself stays at 0% while idle. The listener filters routine capacity/current/temperature updates, so only meaningful power-supply changes produce a wakeup.
 - **BAA payloads** for haotian, expanded at install time.
 - **Cycle-count masking**: optional, configurable from the WebUI.
 
@@ -173,6 +176,7 @@ Upgrading the module preserves `config/settings.conf` and `state/`.
 +-- baa/
 +-- bin/
 |   +-- freepps
+|   +-- uevent_listener
 +-- webroot/
 |   +-- index.html
 |   +-- assets/

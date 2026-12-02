@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+# Binaries: never touch line endings or diff as text
+*.dtb binary
+*.img binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.zip binary
+bin/freepps binary
+bin/uevent_listener binary
