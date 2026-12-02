@@ -563,7 +563,7 @@ while true; do
     fi
     read -r -t "$_uev_wait" _uev_tok <&3 2>/dev/null
     UEV_TICKS=$((UEV_TICKS + 1))
-    case $((UEV_TICKS % 30)) in
+    case $((UEV_TICKS % 15)) in
       1) cg_uev_start >/dev/null 2>&1 ;;
     esac
   else
