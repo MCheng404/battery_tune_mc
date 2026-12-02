@@ -158,17 +158,18 @@ do_cycle() {
         mkdir -p $XBT/state 2>/dev/null
         echo "$_rv" > $CYCLE_REAL_FILE 2>/dev/null
       fi
-      chmod 666 $CYCLE_NODE 2>/dev/null
-      echo "$_rv" > $CYCLE_NODE 2>/dev/null
-
-      if [ -n "$CYCLE_NODE2" ] && [ "$CYCLE_NODE2" != "$CYCLE_NODE" ]; then
-        chmod 666 "$CYCLE_NODE2" 2>/dev/null
-        echo "$_rv" > "$CYCLE_NODE2" 2>/dev/null
+      if cycle_write "$_rv"; then
+        _now=$(cat $CYCLE_NODE 2>/dev/null)
+        if cycle_mirror_wait "$_rv" 12; then
+          echo "已清除循环伪装，真实值 $_rv 已恢复（FG=$_now / 镜像=$(cat $CYCLE_NODE2 2>/dev/null)）"
+        else
+          echo "已清除循环伪装，FG 节点已恢复 $_rv；镜像节点仍在同步（通常 5~10 秒）"
+        fi
+        log "cycle: cleared, restored real=$_rv"
+      else
+        echo "已清除配置，但节点写入失败：$CYCLE_NODE"
+        echo "  重启后由 FG 自动恢复真实值 $_rv"
       fi
-      _now=$(cat $CYCLE_NODE 2>/dev/null)
-      _now2=$(cat "$CYCLE_NODE2" 2>/dev/null)
-      echo "已清除循环伪装，并恢复真实值: $_rv（节点=$_now / 第二节点=$_now2）"
-      log "cycle: cleared, restored real=$_rv (node=$_now node2=$_now2)"
     else
       echo "已清除循环伪装设置（未能读到真实值，重启后由 FG 自动恢复）"
     fi
@@ -199,18 +200,29 @@ do_cycle() {
       echo "$_rv" > $CYCLE_REAL_FILE 2>/dev/null
       log "cycle: real value captured before disguise: $_rv (prev record=[$_rec])"
     fi
+    if ! cycle_node_writable; then
+      echo "本机循环节点不可写，已取消设置：$CYCLE_NODE"
+      echo "  配置未修改，未伪造任何数值"
+      return 1
+    fi
     cfg_set cycle_fake "$_v"
-    chmod 666 $CYCLE_NODE 2>/dev/null
-    echo "$_v" > $CYCLE_NODE 2>/dev/null
-
-    [ -e "$CYCLE_NODE2" ] && { chmod 666 "$CYCLE_NODE2" 2>/dev/null; echo "$_v" > "$CYCLE_NODE2" 2>/dev/null; }
+    if ! cycle_write "$_v"; then
+      cfg_set cycle_fake ""
+      echo "写入失败，已回滚配置：$CYCLE_NODE 不接受值 $_v"
+      return 1
+    fi
     sh $XBT/scripts/cycle_guard.sh start >/dev/null 2>&1
     _now=$(cat $CYCLE_NODE 2>/dev/null)
-    echo "已设置循环伪装值: $_v（当前节点=$_now）"
-    if [ -n "$_rv" ]; then
-      echo "真实循环值已记录: $_rv（关闭伪装或点「清除」可恢复）"
+    echo "已设置循环伪装值: $_v（FG 节点=$_now）"
+    if cycle_mirror_wait "$_v" 8; then
+      echo "  battery/cycle_count 已同步: $(cat $CYCLE_NODE2 2>/dev/null)"
     else
-      echo "! 未能读到真实循环值，请先关闭伪装并重启后重新设置，以免丢失原始值"
+      echo "  battery/cycle_count 仍在同步（由 FG 延迟回写，通常 5~10 秒）"
+    fi
+    if [ -n "$_rv" ]; then
+      echo "真实循环值已记录: $_rv（选「不干预」可恢复）"
+    else
+      echo "! 未能读到真实循环值，请选「不干预」并重启一次后再设置，以免丢失原始值"
     fi
   fi
 }

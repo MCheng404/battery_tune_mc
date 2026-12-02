@@ -475,6 +475,80 @@ select{
 select:focus{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
 input[type="text"]{font-family:inherit}
 
+/* ---- self-drawn secondary UI: picker + dialog ---------------------------- */
+.csel{position:relative}
+.csel-btn{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+  padding:12px 14px;background:var(--s3);color:var(--fg);
+  border:1px solid var(--stroke2);border-radius:var(--r-sm);
+  font:inherit;font-size:var(--t-md);font-weight:650;cursor:pointer;
+  transition:border-color .22s,background .22s,transform .2s var(--ease);
+}
+.csel-btn:active{transform:scale(.985)}
+.csel-btn i{
+  width:8px;height:8px;flex:none;margin-top:-3px;
+  border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);
+  transform:rotate(45deg);
+}
+
+#uiPickMask{
+  position:fixed;inset:0;z-index:118;display:none;
+  align-items:center;justify-content:center;padding:22px;
+  background:rgba(6,8,14,.52);
+  -webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);
+}
+#uiPickMask.show{display:flex;animation:uiFade .2s var(--ease)}
+.ui-sheet{
+  width:min(360px,100%);max-height:calc(100% - 40px);display:flex;flex-direction:column;
+  padding:10px;background:var(--s4);border:1px solid var(--stroke2);
+  border-radius:var(--r-lg);box-shadow:var(--shadow-lift);
+  animation:uiPop .28s var(--spring);
+}
+:root[data-theme="light"] .ui-sheet{background:rgba(255,255,255,.97)}
+.ui-sheet-t{padding:6px 8px 10px;font-size:var(--t-sm);font-weight:800;color:var(--muted);letter-spacing:.4px}
+.ui-opts{overflow:auto;display:flex;flex-direction:column;gap:2px}
+.ui-opt{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;
+  padding:13px 12px;background:none;border:0;border-radius:var(--r-sm);
+  color:var(--fg);font:inherit;font-size:var(--t-md);font-weight:700;text-align:left;cursor:pointer;
+  transition:background .18s,color .18s;
+}
+.ui-opt:active{background:var(--s3)}
+.ui-opt.on{background:var(--accent-soft);color:var(--accent3)}
+.ui-opt-c{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ui-opt-c em{font-style:normal;font-size:var(--t-xs);font-weight:600;color:var(--muted)}
+.ui-opt.on::after{content:'✓';font-weight:800;color:var(--accent3)}
+
+#uiMask{
+  position:fixed;inset:0;z-index:120;display:none;
+  align-items:center;justify-content:center;padding:22px;
+  background:rgba(6,8,14,.52);
+  -webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);
+}
+#uiMask.show{display:flex;animation:uiFade .2s var(--ease)}
+@keyframes uiFade{from{opacity:0}to{opacity:1}}
+.ui-card{
+  width:min(360px,100%);padding:18px 18px 14px;
+  background:var(--s4);border:1px solid var(--stroke2);
+  border-radius:var(--r-lg);box-shadow:var(--shadow-lift);
+  animation:uiPop .28s var(--spring);transform-origin:center;
+}
+:root[data-theme="light"] .ui-card{background:rgba(255,255,255,.97)}
+@keyframes uiPop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+.ui-t{font-size:var(--t-lg);font-weight:800;color:var(--fg);letter-spacing:.2px}
+.ui-m{margin-top:8px;font-size:var(--t-sm);line-height:1.72;color:var(--muted);white-space:pre-line}
+.ui-in{margin-top:12px}
+.ui-in input{
+  width:100%;padding:12px 14px;background:var(--s3);
+  border:1px solid var(--stroke2);border-radius:var(--r-sm);
+  color:var(--fg);font:inherit;font-size:var(--t-lg);font-weight:800;letter-spacing:.6px;
+}
+.ui-in input:focus{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+.ui-err{margin-top:7px;font-size:var(--t-xs);font-weight:700;color:#ff9b9b;min-height:0}
+.ui-act{display:flex;gap:10px;margin-top:16px}
+.ui-act .btn{flex:1}
+body.ui-lock{overflow:hidden}
+
 .hzgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 2px}
 .hzgrid .btn{
   padding:10px 4px;border-radius:var(--r-pill);font-size:var(--t-md);
@@ -915,14 +989,12 @@ h1{text-wrap:balance}
     </div>
     <div style="margin-top:4px;border-top:1px solid var(--stroke);padding-top:12px">
       <div class="mini" style="margin-bottom:8px;font-weight:700;color:var(--fg2)">循环次数伪装</div>
-      <select id="cycleSel">
-        <option value="">不干预</option>
-        <option value="20">20</option>
-        <option value="50">50</option>
-        <option value="80">80</option>
-        <option value="200">200</option>
-        <option value="__custom__">自定义…</option>
-      </select>
+      <div class="csel" id="cycleSel">
+        <button class="csel-btn" id="cycleBtn" type="button" aria-haspopup="dialog">
+          <span id="cycleTxt">不干预</span><i></i>
+        </button>
+      </div>
+      <div class="mini" id="cycleHint">不改写循环计数；电池健康页显示 FG 原始值</div>
     </div>
   </div>
 
@@ -1005,6 +1077,29 @@ h1{text-wrap:balance}
 </div>
 <div id="toast"></div>
 
+<div id="uiMask" aria-hidden="true">
+  <div class="ui-card" role="dialog" aria-modal="true" aria-labelledby="uiTitle">
+    <div class="ui-t" id="uiTitle"></div>
+    <div class="ui-m" id="uiMsg"></div>
+    <div class="ui-in" id="uiInWrap" style="display:none">
+      <input id="uiInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="ui-err" id="uiErr"></div>
+    <div class="ui-act">
+      <button class="btn ghost" id="uiCancel" type="button">取消</button>
+      <button class="btn" id="uiOk" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="uiPickMask" aria-hidden="true">
+  <div class="ui-sheet" role="dialog" aria-modal="true" aria-labelledby="uiPickTitle">
+    <div class="ui-sheet-t" id="uiPickTitle">请选择</div>
+    <div class="ui-opts" id="uiPickList"></div>
+    <button class="btn ghost" id="uiPickCancel" type="button">取消</button>
+  </div>
+</div>
+
 <script>
 (function(){
 'use strict';
@@ -1017,6 +1112,88 @@ function showOut(text){
   var s=String(text===undefined||text===null?'':text).split(/\r?\n/).map(function(l){return l.trim();}).filter(function(l){return l;}).slice(-3).join(' · ').slice(0,160);
   toast(s?(''+s):'(无输出)',6000);
 }
+
+// ---- self-drawn secondary dialogs ----------------------------------------
+// KernelSU's WebView has no WebChromeClient, so window.confirm() returns false
+// and window.prompt() returns null without ever showing anything. That made
+// every secondary action (cycle disguise, DTBO flash) silently do nothing.
+// These helpers draw their own dialog so the flow works in every WebUI shell.
+var _uiDone=null;
+function uiDialog(o){
+  o=o||{};
+  return new Promise(function(resolve){
+    var mask=$('uiMask'),ok=$('uiOk'),cancel=$('uiCancel'),inp=$('uiInput'),err=$('uiErr'),wrap=$('uiInWrap');
+    $('uiTitle').textContent=o.title||'确认';
+    $('uiMsg').textContent=o.msg||'';
+    wrap.style.display=o.input?'block':'none';
+    err.textContent='';
+    ok.textContent=o.okText||'确定';
+    cancel.textContent=o.cancelText||'取消';
+    cancel.style.display=(o.cancelText===null)?'none':'';
+    if(o.input){
+      inp.value=(o.value===undefined||o.value===null)?'':String(o.value);
+      inp.setAttribute('inputmode',o.text?'text':'numeric');
+    }
+    mask.classList.add('show');
+    mask.setAttribute('aria-hidden','false');
+    document.body.classList.add('ui-lock');
+    function finish(v){
+      mask.classList.remove('show');
+      mask.setAttribute('aria-hidden','true');
+      document.body.classList.remove('ui-lock');
+      ok.onclick=null;cancel.onclick=null;mask.onclick=null;inp.onkeydown=null;
+      _uiDone=null;
+      resolve(v);
+    }
+    _uiDone=finish;
+    cancel.onclick=function(){finish(null);};
+    mask.onclick=function(e){if(e.target===mask)finish(null);};
+    ok.onclick=function(){
+      if(o.input){
+        var raw=String(inp.value||'').trim();
+        var why=o.validate?o.validate(raw):'';
+        if(why){err.textContent=why;return;}
+        finish(raw);
+      }else finish(true);
+    };
+    inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();ok.click();}};
+    setTimeout(function(){if(o.input){try{inp.focus();inp.select();}catch(e){}}},260);
+  });
+}
+function uiConfirm(o){return uiDialog({title:o.title,msg:o.msg,okText:o.okText,cancelText:o.cancelText}).then(function(v){return v===true;});}
+function uiPrompt(o){return uiDialog({title:o.title,msg:o.msg,input:true,value:o.value,text:o.text,validate:o.validate});}
+function uiPick(o){
+  o=o||{};
+  return new Promise(function(resolve){
+    var mask=$('uiPickMask'),list=$('uiPickList'),cancel=$('uiPickCancel');
+    $('uiPickTitle').textContent=o.title||'请选择';
+    list.innerHTML='';
+    (o.options||[]).forEach(function(it){
+      var b=document.createElement('button');
+      b.type='button';
+      b.className='ui-opt'+(String(it.v)===String(o.value)?' on':'');
+      var c=document.createElement('div');c.className='ui-opt-c';
+      var t=document.createElement('b');t.textContent=it.t;c.appendChild(t);
+      if(it.d){var em=document.createElement('em');em.textContent=it.d;c.appendChild(em);}
+      b.appendChild(c);
+      b.onclick=function(){finish(it.v);};
+      list.appendChild(b);
+    });
+    mask.classList.add('show');
+    mask.setAttribute('aria-hidden','false');
+    document.body.classList.add('ui-lock');
+    function finish(v){
+      mask.classList.remove('show');
+      mask.setAttribute('aria-hidden','true');
+      document.body.classList.remove('ui-lock');
+      mask.onclick=null;cancel.onclick=null;
+      resolve(v);
+    }
+    cancel.onclick=function(){finish(null);};
+    mask.onclick=function(e){if(e.target===mask)finish(null);};
+  });
+}
+
 
 var cbSeq=0;
 function execCmd(cmd,options){
@@ -1387,58 +1564,85 @@ function syncPolicy(){
     }
   }
 }
+var _cycleBusy=false,_cycleV='';
+function cyclePaint(v){
+  _cycleV=String(v===undefined?'':v);
+  var txt=$('cycleTxt'),hint=$('cycleHint');
+  if(txt)txt.textContent=(_cycleV==='')?'不干预':(_cycleV+' 次');
+  if(hint)hint.textContent=(_cycleV==='')
+    ?'不改写循环计数；电池健康页显示 FG 原始值'
+    :'伪装生效：FG 循环计数为 '+_cycleV+'，真实值已记录，选「不干预」恢复';
+}
 function syncCycle(){
-
-  var sel=$('cycleSel');if(!sel)return;
-  if(sel._busy)return;
-
+  if(_cycleBusy)return;
   shR("grep -c '^cycle_fake=' "+XBT+"/config/settings.conf 2>/dev/null").then(function(r0){
-
     var cnt=String(r0.out||'').trim();
-    if(!/^[0-9]+$/.test(cnt)){sel.disabled=false;sel.value='';return;}
-    if(cnt==='0'){
-
-      sel.disabled=false;sel.value='';return;
-    }
-    sel.disabled=false;
+    if(!/^[0-9]+$/.test(cnt)||cnt==='0'){cyclePaint('');return;}
     shR("grep '^cycle_fake=' "+XBT+"/config/settings.conf 2>/dev/null | head -n1 | cut -d= -f2-").then(function(r){
-    var v=String(r.out||'').trim(),found=false;
-    if(!/^[0-9]*$/.test(v))v='';
-
-    for(var i=0;i<sel.options.length;i++){if(sel.options[i].value===v){found=true;break;}}
-    if(!found&&v!==''){
-      var op=document.createElement('option');op.value=v;op.textContent=v;
-      var anchor=sel.querySelector('option[value="__custom__"]');
-      if(anchor)sel.insertBefore(op,anchor);else sel.appendChild(op);
-    }
-    sel.value=v;
+      var v=String(r.out||'').trim();
+      if(!/^[0-9]+$/.test(v))v='';
+      cyclePaint(v);
     });
   });
 }
-function setCycle(){
-  var sel=$('cycleSel'),v=sel.value;
-
+var CYCLE_OPTS=[
+  {v:'',t:'不干预',d:'保持 FG 原始循环值'},
+  {v:'20',t:'20 次'},
+  {v:'50',t:'50 次'},
+  {v:'80',t:'80 次'},
+  {v:'200',t:'200 次'},
+  {v:'__custom__',t:'自定义…',d:'输入 1 ~ 9999 的任意值'}
+];
+function openCyclePicker(){
+  var opts=CYCLE_OPTS.slice();
+  if(_cycleV!==''){
+    var hit=false;
+    for(var i=0;i<opts.length;i++)if(opts[i].v===_cycleV)hit=true;
+    if(!hit)opts.splice(1,0,{v:_cycleV,t:_cycleV+' 次',d:'当前设置'});
+  }
+  uiPick({title:'循环次数伪装',value:_cycleV,options:opts}).then(function(v){
+    if(v!==null)setCycle(v);
+  });
+}
+function setCycle(v){
+  v=String(v===undefined?'':v);
   if(v==='__custom__'){
-    var n=prompt('输入循环伪装次数（1 ~ 9999）：','100');
-    if(n===null){syncCycle();return;}
-    n=String(n).trim();
-    if(!/^[1-9][0-9]{0,3}$/.test(n)){toast('无效数值（1~9999，不能有前导零）');syncCycle();return;}
-    v=n;
+    uiPrompt({
+      title:'自定义循环次数',
+      msg:'输入 1 ~ 9999 的整数。\n伪装值写入 FG 循环节点，真实值会自动记录。',
+      value:'100',
+      validate:function(raw){
+        if(!raw)return '请输入数值';
+        if(!/^[1-9][0-9]{0,3}$/.test(raw))return '需为 1 ~ 9999，且不能有前导零';
+        return '';
+      }
+    }).then(function(n){if(n!==null)setCycle(n);});
+    return;
   }
   if(v==='0'){toast('0 无效：FG 不接受 0，请选「不干预」取消伪装');syncCycle();return;}
-  if(v!==''&&!confirm('将循环计数（伪装值）设为 '+v+'？\n（真实值会自动记录，选「不干预」可恢复）')){syncCycle();return;}
-
-  sel._busy=true;sel.disabled=true;
-  toast('执行中');
-  shR(v===''?'sh '+XBT+'/scripts/unlock.sh cycle clear':'sh '+XBT+'/scripts/unlock.sh cycle '+v).then(function(r){
-    showOut(r.out);
-    if(r.errno===0){toast(v===''?'已清除伪装':'已设置为 '+v);}else{toast(errText(r.errno));}
-    sel._busy=false;sel.disabled=false;
-    syncCycle();
-  }).catch(function(e){
-    sel._busy=false;sel.disabled=false;
-    toast('执行异常: '+e);
-    syncCycle();
+  var body=(v==='')
+    ?'将停止伪装，并把记录的真实循环值写回 FG 节点。\n镜像节点 battery/cycle_count 由 FG 延迟回写，通常 5~10 秒后跟随。'
+    :'将把 FG 循环计数写为 '+v+'。\n真实值会被记录，之后选「不干预」即可恢复。';
+  uiConfirm({
+    title:(v===''?'取消循环伪装':'设置循环伪装'),
+    msg:body,
+    okText:(v===''?'恢复':'写入')
+  }).then(function(ok){
+    if(!ok){syncCycle();return;}
+    _cycleBusy=true;
+    var btn=$('cycleBtn');if(btn)btn.disabled=true;
+    toast('执行中');
+    shR(v===''?'sh '+XBT+'/scripts/unlock.sh cycle clear':'sh '+XBT+'/scripts/unlock.sh cycle '+v).then(function(r){
+      showOut(r.out);
+      if(r.errno===0){toast(v===''?'已恢复真实值':'已设置伪装 '+v);}
+      else{toast(String(r.out||'').trim().split(/\r?\n/)[0]||errText(r.errno));}
+      _cycleBusy=false;if(btn)btn.disabled=false;
+      syncCycle();
+    }).catch(function(e){
+      _cycleBusy=false;if(btn)btn.disabled=false;
+      toast('执行异常: '+e);
+      syncCycle();
+    });
   });
 }
 
@@ -1457,7 +1661,9 @@ $('dynGrid').addEventListener('click',function(e){
   if(!b)return;
   setDynMode(b.getAttribute('data-mode'));
 });
-$('cycleSel').onchange=setCycle;
+if($('cycleBtn')){
+  $('cycleBtn').onclick=function(){openCyclePicker();};
+}
 $('btnFlashLocal').onclick=function(){
   if(_hzBusy)return;
   setHzBusy(true,'');
@@ -1467,14 +1673,20 @@ $('btnFlashLocal').onclick=function(){
     if(rr.errno!==0){toast('无法确认内置镜像：'+errText(rr.errno));_fin();return;}
     if(String(rr.out||'').trim()!=='yes'){toast('没有可重刷的档位记录，请先选择刷新率');_fin();return;}
     var s=curSlot;
-    if(!confirm('重刷当前记录档位（二次确认）\n\n目标槽: dtbo_'+s+'\n来源: 安装包内置 dtb 载荷\n\n流程: 自动备份当前 DTBO → 构建 → 写入 → SHA 校验\n刷入后需重启生效\n\n确认继续？')){_fin();return;}
-    toast('刷入中，请勿操作',6000);showOut('刷入中…');
-    shR('sh '+XBT+'/scripts/dtbo.sh flashlocal '+s,{timeout:60000}).then(function(r){
-      showOut(r.out);
-      if(r.errno!==0){toast(errText(r.errno));return;}
-      if(/失败|中止|不一致|错误/.test(String(r.out||''))){toast('刷入失败：详见下方输出');}
-      else{toast('刷写结束，重启后生效');}
-    }).catch(function(e){toast('执行异常: '+e);}).finally(_fin);
+    uiConfirm({
+      title:'重刷当前档位',
+      msg:'目标槽: dtbo_'+s+'\n来源: 安装包内置 dtb 载荷\n\n流程: 自动备份 → 构建 → 写入 → SHA 校验\n刷入后需要重启生效。',
+      okText:'开始刷入'
+    }).then(function(yes){
+      if(!yes){_fin();return;}
+      toast('刷入中，请勿操作',6000);showOut('刷入中…');
+      shR('sh '+XBT+'/scripts/dtbo.sh flashlocal '+s,{timeout:60000}).then(function(r){
+        showOut(r.out);
+        if(r.errno!==0){toast(errText(r.errno));return;}
+        if(/失败|中止|不一致|错误/.test(String(r.out||''))){toast('刷入失败：详见下方输出');}
+        else{toast('刷写结束，重启后生效');}
+      }).catch(function(e){toast('执行异常: '+e);}).finally(_fin);
+    });
   }).catch(function(e){toast('执行异常: '+e);_fin();});
 };
 
@@ -1487,15 +1699,21 @@ $('btnFlashLocal').onclick=function(){
     if(!curSlot){toast('正在检测当前槽，请稍候');syncDev();return;}
     var hz=b.getAttribute('data-hz');
     var s=curSlot;
-    if(!confirm('构建并刷入 '+hz+'Hz 解容 DTBO（二次确认）\n\n目标槽: dtbo_'+s+'\n来源: 内置 dtb 载荷，现场构建镜像\n\n流程: 自动备份 → 构建 → 写入 → SHA 校验\n刷入后需重启生效\n\n确认继续？'))return;
-    setHzBusy(true,hz);
-    toast('构建并刷入 '+hz+'Hz，请勿操作',6000);showOut('构建 '+hz+'Hz 镜像并刷入…');
-    shR('sh '+XBT+'/scripts/dtbo.sh build '+hz+' '+s,{timeout:60000}).then(function(r){
-      showOut(r.out);
-      if(r.errno!==0){toast(errText(r.errno));return;}
-      if(/失败|中止|不一致|错误/.test(String(r.out||''))){toast('刷入失败：详见下方输出');}
-      else{toast('刷写结束，重启后生效');queueFull(300);}
-    }).catch(function(e){toast('执行异常: '+e);}).finally(function(){setHzBusy(false);syncHz();});
+    uiConfirm({
+      title:'刷入 '+hz+'Hz',
+      msg:'目标槽: dtbo_'+s+'\n来源: 内置 dtb 载荷，现场构建镜像\n\n流程: 自动备份 → 构建 → 写入 → SHA 校验\n刷入后需要重启生效。',
+      okText:'构建并刷入'
+    }).then(function(yes){
+      if(!yes)return;
+      setHzBusy(true,hz);
+      toast('构建并刷入 '+hz+'Hz，请勿操作',6000);showOut('构建 '+hz+'Hz 镜像并刷入…');
+      shR('sh '+XBT+'/scripts/dtbo.sh build '+hz+' '+s,{timeout:60000}).then(function(r){
+        showOut(r.out);
+        if(r.errno!==0){toast(errText(r.errno));return;}
+        if(/失败|中止|不一致|错误/.test(String(r.out||''))){toast('刷入失败：详见下方输出');}
+        else{toast('刷写结束，重启后生效');queueFull(300);}
+      }).catch(function(e){toast('执行异常: '+e);}).finally(function(){setHzBusy(false);syncHz();});
+    });
   });
 })();
 

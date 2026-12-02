@@ -170,6 +170,47 @@ cycle_real_capture() {
   return 0
 }
 
+# ---------------------------------------------------------------------------
+# Cycle-count node helpers.
+#
+# Only fg_master/cyclecount accepts writes on haotian. battery/cycle_count
+# is exposed as 0666 but the kernel rejects writes with EIO, and the value
+# there simply mirrors the FG node a few seconds later. The old code wrote
+# both, then read the second one back immediately and reported success,
+# which is why a switch or clear looked like it "did nothing".
+# ---------------------------------------------------------------------------
+cycle_node_writable() {
+  [ -e "$CYCLE_NODE" ] || return 1
+  [ -w "$CYCLE_NODE" ] || chmod 666 "$CYCLE_NODE" 2>/dev/null
+  [ -w "$CYCLE_NODE" ]
+}
+
+cycle_write() {
+  _cv="$1"
+  case "$_cv" in ''|*[!0-9]*) return 1 ;; esac
+  cycle_node_writable || return 1
+  echo "$_cv" > "$CYCLE_NODE" 2>/dev/null || return 1
+  _cgot=$(cat "$CYCLE_NODE" 2>/dev/null)
+  [ "$_cgot" = "$_cv" ] || return 1
+
+  # Best effort only: this mirror node takes the value from the FG later.
+  if [ -e "$CYCLE_NODE2" ] && [ "$CYCLE_NODE2" != "$CYCLE_NODE" ]; then
+    echo "$_cv" > "$CYCLE_NODE2" 2>/dev/null
+  fi
+  return 0
+}
+
+cycle_mirror_wait() {
+  _cw_v="$1"; _cw_max="${2:-12}"; _cw_i=0
+  [ -e "$CYCLE_NODE2" ] || return 0
+  while [ "$_cw_i" -lt "$_cw_max" ]; do
+    [ "$(cat "$CYCLE_NODE2" 2>/dev/null)" = "$_cw_v" ] && return 0
+    sleep 1
+    _cw_i=$((_cw_i + 1))
+  done
+  return 1
+}
+
 cfg_get() {
   _k="$1"; _d="$2"
   case "$_k" in ''|*[!A-Za-z0-9_]*) printf '%s\n' "$_d"; return ;; esac

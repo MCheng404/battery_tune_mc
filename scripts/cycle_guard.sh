@@ -19,24 +19,30 @@ _guard_alive() {
 _apply() {
   CF=$(cfg_get cycle_fake "")
   [ -n "$CF" ] || return 0
-  for _p in $NODES; do
-    [ -e "$_p" ] || continue
-    _cur=$(cat "$_p" 2>/dev/null)
-    case "$_cur" in ''|*[!0-9]*) continue ;; esac
-    [ "$_cur" = "$CF" ] && continue
-    chmod 666 "$_p" 2>/dev/null
-    echo "$CF" > "$_p" 2>/dev/null
-    _now=$(cat "$_p" 2>/dev/null)
-    [ "$_now" = "$CF" ] || continue
 
+  _cur=$(cat "$CYCLE_NODE" 2>/dev/null)
+  case "$_cur" in ''|*[!0-9]*) _cur="" ;; esac
+  [ "$_cur" = "$CF" ] && return 0
+
+  if ! cycle_write "$CF"; then
     _lt=$(cat $XBT/state/cycle_guard_lastlog 2>/dev/null)
     case "$_lt" in ''|*[!0-9]*) _lt=0 ;; esac
     _nw=$(date +%s)
     if [ $((_nw - _lt)) -gt 600 ]; then
-      log "cycle_guard: $(basename $_p) $_cur -> $CF"
+      log "cycle_guard: 节点不可写，伪装未生效 ($CYCLE_NODE)"
       echo "$_nw" > $XBT/state/cycle_guard_lastlog 2>/dev/null
     fi
-  done
+    return 0
+  fi
+
+  _lt=$(cat $XBT/state/cycle_guard_lastlog 2>/dev/null)
+  case "$_lt" in ''|*[!0-9]*) _lt=0 ;; esac
+  _nw=$(date +%s)
+  if [ $((_nw - _lt)) -gt 600 ]; then
+    log "cycle_guard: $(basename $CYCLE_NODE) ${_cur:-?} -> $CF"
+    echo "$_nw" > $XBT/state/cycle_guard_lastlog 2>/dev/null
+  fi
+  return 0
 }
 
 _spawn() {
