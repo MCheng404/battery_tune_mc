@@ -563,15 +563,15 @@ html.fx-charging .tile.breath::after{animation:tileBreath 3.4s ease-in-out infin
 }
 
 /* ---- iOS / Glasmio switch ---------------------------------------------- */
-.sw{position:relative;width:63px;height:44px;flex:none;margin:-8px 0;cursor:pointer;user-select:none;-webkit-user-select:none}
-.sw input{position:absolute;opacity:0;width:0;height:0}
+.sw{position:relative;width:63px;height:44px;flex:none;margin:-8px 0;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.sw input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0;border:0}
 .sw .tr{
   position:absolute;left:0;right:0;top:8px;bottom:8px;border-radius:var(--r-pill);
   background:var(--sw-track);
   transition:background .28s var(--ease),opacity .2s;
 }
 .sw .kn{
-  position:absolute;top:10px;left:2px;width:37px;height:24px;border-radius:var(--r-pill);
+  position:absolute;top:2px;left:2px;width:37px;height:24px;border-radius:var(--r-pill);
   background:#fff;
   box-shadow:0 2px 6px rgba(0,0,0,.2),0 1px 1px rgba(0,0,0,.1);
   transition:transform .32s var(--spring),width .16s var(--spring-soft);
@@ -580,8 +580,8 @@ html.fx-charging .tile.breath::after{animation:tileBreath 3.4s ease-in-out infin
 }
 .sw input:checked+.tr{background:var(--sw-on)}
 .sw input:checked+.tr .kn{transform:translate3d(22px,0,0)}
-.sw:active .kn{width:41px}
-.sw input:checked:active+.tr .kn{transform:translate3d(18px,0,0)}
+.sw:not(.busy):active .kn{width:41px}
+.sw:not(.busy) input:checked:active+.tr .kn{transform:translate3d(18px,0,0)}
 .sw input:focus-visible+.tr{outline:2px solid var(--accent);outline-offset:2px}
 .sw input:disabled+.tr{opacity:.42}
 .sw.busy{pointer-events:none}
@@ -895,8 +895,7 @@ body.ui-lock{overflow:hidden}
 }
 .ct-preset:active{transform:scale(.94)}
 .ct-preset.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.ct-preset.sw{background:linear-gradient(135deg,hsl(var(--ph) 74% 58%),hsl(var(--ph2) 74% 58%));color:transparent}
-.ct-preset.sw::after{content:'';position:absolute}
+.ct-preset.swatch{background:linear-gradient(135deg,hsl(var(--ph),74%,58%),hsl(var(--ph2),74%,58%));color:transparent}
 .ct-act{display:flex;gap:10px;padding-top:2px}
 .ct-act .btn{flex:1;min-height:48px;font-size:var(--t-md);border-radius:var(--r-pill)}
 
@@ -1379,13 +1378,13 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
       <input class="ct-slider" id="ctH2" type="range" min="0" max="360" step="1" value="265" aria-label="辅环境光色相">
       <div class="ct-presets" id="ctPresets">
         <button class="ct-preset" type="button" data-auto="1">跟随日期</button>
-        <button class="ct-preset sw" type="button" data-h="158" data-h2="338" style="--ph:158;--ph2:338" aria-label="春绿"></button>
-        <button class="ct-preset sw" type="button" data-h="190" data-h2="222" style="--ph:190;--ph2:222" aria-label="夏青"></button>
-        <button class="ct-preset sw" type="button" data-h="30" data-h2="12" style="--ph:30;--ph2:12" aria-label="秋橙"></button>
-        <button class="ct-preset sw" type="button" data-h="220" data-h2="265" style="--ph:220;--ph2:265" aria-label="冬蓝"></button>
-        <button class="ct-preset sw" type="button" data-h="275" data-h2="310" style="--ph:275;--ph2:310" aria-label="紫霞"></button>
-        <button class="ct-preset sw" type="button" data-h="330" data-h2="25" style="--ph:330;--ph2:25" aria-label="樱粉"></button>
-        <button class="ct-preset sw" type="button" data-h="42" data-h2="18" style="--ph:42;--ph2:18" aria-label="暖金"></button>
+        <button class="ct-preset swatch" type="button" data-h="158" data-h2="338" style="--ph:158;--ph2:338" aria-label="春绿"></button>
+        <button class="ct-preset swatch" type="button" data-h="190" data-h2="222" style="--ph:190;--ph2:222" aria-label="夏青"></button>
+        <button class="ct-preset swatch" type="button" data-h="30" data-h2="12" style="--ph:30;--ph2:12" aria-label="秋橙"></button>
+        <button class="ct-preset swatch" type="button" data-h="220" data-h2="265" style="--ph:220;--ph2:265" aria-label="冬蓝"></button>
+        <button class="ct-preset swatch" type="button" data-h="275" data-h2="310" style="--ph:275;--ph2:310" aria-label="紫霞"></button>
+        <button class="ct-preset swatch" type="button" data-h="330" data-h2="25" style="--ph:330;--ph2:25" aria-label="樱粉"></button>
+        <button class="ct-preset swatch" type="button" data-h="42" data-h2="18" style="--ph:42;--ph2:18" aria-label="暖金"></button>
       </div>
       <div class="ct-act">
         <button class="btn ghost" id="ctAuto" type="button">恢复自动</button>
