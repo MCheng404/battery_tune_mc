@@ -263,10 +263,11 @@ body::before{
 
 /* ---- Top bar / large title ---------------------------------------------- */
 .topbar{
-  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  display:flex;flex-direction:column;align-items:flex-start;
   padding:2px 2px 0;
 }
-.topbar-copy{min-width:0;flex:1}
+.topbar-actions{width:100%;display:flex;justify-content:flex-end;margin-bottom:6px}
+.topbar-copy{min-width:0;width:100%}
 .large-title{
   margin:0 0 10px;color:var(--fg);
   font-size:var(--t-hero);line-height:1.16;font-weight:700;letter-spacing:-.4px;
@@ -927,14 +928,16 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
 
 <div class="wrap">
   <header class="topbar">
+    <div class="topbar-actions">
+      <button class="theme-btn" id="themeBtn" type="button" title="切换主题" aria-label="切换主题">
+        <svg class="ic ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <svg class="ic ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
     <div class="topbar-copy">
       <h1 class="large-title">电池解容工具箱</h1>
       <span class="badge" id="devBadge">识别中…</span>
     </div>
-    <button class="theme-btn" id="themeBtn" type="button" title="切换主题" aria-label="切换主题">
-      <svg class="ic ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-      <svg class="ic ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-    </button>
   </header>
 
   <section class="section" id="overview">
