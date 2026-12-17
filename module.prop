@@ -1,6 +1,6 @@
 id=battery_tune_mc
 name=电池解容工具箱
-version=20261217f
-versionCode=202612176
+version=20261217g
+versionCode=202612177
 author=@Maocat
 description=小米15 Pro 电池解容、充电控制与屏幕刷新率调校工具。

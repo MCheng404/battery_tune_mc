@@ -47,6 +47,13 @@
   }else{ct=null;}
   root.setAttribute('data-season',season);
   if(fk)root.setAttribute('data-festival',fk);
+  var fxSnowAlways=false,fxFestival=true;
+  try{
+    fxSnowAlways=localStorage.getItem('bt-fx-snow-always')==='1';
+    fxFestival=localStorage.getItem('bt-fx-festival')!=='0';
+  }catch(e){}
+  root.setAttribute('data-snow',fxSnowAlways?'on':'auto');
+  root.setAttribute('data-fx-festival',fxFestival?'on':'off');
   try{
     var gpu=false;
     if(window.CSS&&CSS.supports){
@@ -60,6 +67,7 @@
     }
   }catch(e){root.setAttribute('data-gpu','on');root.classList.add('gpu');}
   window.__btTheme={season:season,festival:fk,name:names[fk]||'',custom:!!ct};
+  window.__btFx={snowAlways:fxSnowAlways,festival:fxFestival};
 })();</script>
 <style>
 :root{
@@ -267,8 +275,9 @@ body::before{
   contain:layout paint style;
 }
 .fx-snow{display:none}
-:root[data-season="winter"] .fx-snow{display:block}
-:root[data-festival="spring"] .fx-snow{display:none}
+:root[data-season="winter"][data-snow="auto"] .fx-snow{display:block}
+:root[data-festival="spring"][data-snow="auto"] .fx-snow{display:none}
+:root[data-snow="on"] .fx-snow{display:block}
 .snow{
   position:absolute;top:0;left:var(--x);width:var(--s,5px);height:var(--s,5px);
   border-radius:50%;background:#fff;opacity:0;
@@ -299,6 +308,7 @@ body::before{
 
 .fx-spring{display:none}
 :root[data-festival="spring"] .fx-spring{display:block}
+:root[data-fx-festival="off"] .fx-festival{display:none!important}
 .fx-spring::before{
   content:'';position:absolute;inset:0;
   background:
@@ -868,7 +878,8 @@ body.ui-lock{overflow:hidden}
 }
 
 /* ---- Custom ambient theme sheet ---------------------------------------- */
-.ct-body{display:flex;flex-direction:column;gap:12px;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 2px}
+.ct-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 2px}
+.ct-body>*{flex:0 0 auto}
 .ct-note{font-size:var(--t-sm);line-height:1.5;color:var(--secondary);padding:0 4px}
 .ct-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 4px 0}
 .ct-row b{font-size:var(--t-lg);font-weight:590;color:var(--fg)}
@@ -888,6 +899,16 @@ body.ui-lock{overflow:hidden}
   box-shadow:0 2px 8px rgba(0,0,0,.25);
 }
 .ct-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:2px 2px 4px}
+.ct-cap{
+  padding:2px 4px 0;font-size:var(--t-cap);font-weight:600;
+  letter-spacing:.35px;color:var(--muted);
+}
+.ct-fx{
+  overflow:hidden;border-radius:var(--r-sm);background:var(--tile);
+}
+.ct-fx .row{min-height:58px;padding:10px 14px}
+.ct-fx .row+.row::before{left:14px;right:14px}
+.ct-fx .sw{margin:-8px 0}
 .ct-preset{
   height:44px;border-radius:var(--r-pill);padding:0;
   border:1px solid var(--stroke);color:var(--fg);font:inherit;font-size:var(--t-sm);font-weight:600;
@@ -948,6 +969,13 @@ body.ui-lock{overflow:hidden}
 /* ---- About / sponsor / QR ---------------------------------------------- */
 .about .row .ri{min-width:84px;flex:1 1 auto}
 .about .row .ri b{white-space:nowrap}
+.theme-row{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.theme-row:active{background:var(--tile)}
+.row-chev{
+  width:8px;height:8px;flex:none;margin-left:2px;
+  border-right:1.8px solid var(--tertiary);border-bottom:1.8px solid var(--tertiary);
+  transform:rotate(-45deg);
+}
 .about-r{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;max-width:66%;flex:0 1 auto}
 .about-ic{width:22px;height:22px;border-radius:50%;object-fit:cover;flex:none;background:var(--tile)}
 .about-ic.ic-gh{border-radius:6px}
@@ -1102,7 +1130,7 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><b></b><b></b><b></b></div>
-<div class="fx-spring" aria-hidden="true">
+<div class="fx-spring fx-festival" aria-hidden="true">
   <div class="lantern lantern-l"><i class="lan-cap"></i><span class="lan-body">福</span><i class="lan-cap"></i><i class="lan-tassel"></i></div>
   <div class="lantern lantern-r"><i class="lan-cap"></i><span class="lan-body">春</span><i class="lan-cap"></i><i class="lan-tassel"></i></div>
   <div class="firecracker fc-l"><i class="fc-rope"></i><span class="fc-cr"></span><span class="fc-cr"></span><span class="fc-cr"></span><span class="fc-cr"></span><span class="fc-cr"></span><i class="fc-spark"></i></div>
@@ -1140,7 +1168,7 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
       <h1 class="large-title">电池解容工具箱</h1>
       <span class="badge" id="devBadge">识别中…</span>
     </div>
-    <button class="theme-btn" id="themeBtn" type="button" title="切换主题（连续点击 5 次自定义）" aria-label="切换主题，连续点击 5 次自定义">
+    <button class="theme-btn" id="themeBtn" type="button" title="切换深浅色" aria-label="切换深浅色">
       <svg class="ic ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
       <svg class="ic ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
     </button>
@@ -1285,9 +1313,12 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
           <span class="about-val">MCheng404</span>
         </span>
       </div>
-      <div class="row">
-        <div class="ri"><b>主题</b><span>按当前季节与节日自动调整环境光；连续点击右上角主题按钮 5 次可自定义</span></div>
-        <span class="about-val" id="themeNow">—</span>
+      <div class="row theme-row" id="themeRow" role="button" tabindex="0" aria-haspopup="dialog" aria-label="打开主题与特效设置">
+        <div class="ri"><b>主题</b><span>自定义环境光、雪花和节日特效</span></div>
+        <span class="about-r">
+          <span class="about-val" id="themeNow">—</span>
+          <i class="row-chev" aria-hidden="true"></i>
+        </span>
       </div>
       <div class="row">
         <div class="ri"><b>界面渲染</b><span>WebView 硬件加速与 GPU 合成层</span></div>
@@ -1372,7 +1403,7 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
   <div class="ui-sheet" role="dialog" aria-modal="true" aria-labelledby="ctTitle">
     <div class="ui-sheet-t" id="ctTitle">自定义主题</div>
     <div class="ct-body">
-      <div class="ct-note">拖动色相调整环境光，修改会立即生效并记住；单次点击右上角主题按钮仍切换深浅色。</div>
+      <div class="ct-note">拖动色相调整环境光，修改会立即生效并记住；右上角圆形按钮仅用于切换深浅色。</div>
       <div class="ct-row"><b>主环境光</b><span id="ctHVal">—</span></div>
       <input class="ct-slider" id="ctH" type="range" min="0" max="360" step="1" value="220" aria-label="主环境光色相">
       <div class="ct-row"><b>辅环境光</b><span id="ctH2Val">—</span></div>
@@ -1387,10 +1418,21 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
         <button class="ct-preset swatch" type="button" data-h="330" data-h2="25" style="--ph:330;--ph2:25" aria-label="樱粉"></button>
         <button class="ct-preset swatch" type="button" data-h="42" data-h2="18" style="--ph:42;--ph2:18" aria-label="暖金"></button>
       </div>
-      <div class="ct-act">
-        <button class="btn ghost" id="ctAuto" type="button">恢复自动</button>
-        <button class="btn" id="ctDone" type="button">完成</button>
+      <div class="ct-cap">特效</div>
+      <div class="ct-fx">
+        <div class="row">
+          <div class="ri"><b>雪花常开</b><span>默认仅冬季自动飘雪，开启后所有季节都显示</span></div>
+          <label class="sw"><input id="snowAlwaysToggle" type="checkbox"><span class="tr"><span class="kn"></span></span></label>
+        </div>
+        <div class="row">
+          <div class="ri"><b>节日限定元素</b><span>春节灯笼、爆竹、火星等节日装饰</span></div>
+          <label class="sw"><input id="festivalFxToggle" type="checkbox"><span class="tr"><span class="kn"></span></span></label>
+        </div>
       </div>
+    </div>
+    <div class="ct-act">
+      <button class="btn ghost" id="ctAuto" type="button">恢复自动</button>
+      <button class="btn" id="ctDone" type="button">完成</button>
     </div>
   </div>
 </div>
@@ -1516,8 +1558,10 @@ function applyTheme(t,animate){
   if(animate){clearTimeout(_txTimer);_txTimer=setTimeout(function(){root.classList.remove('theme-tx');},380);}
 }
 
-// ---- Custom ambient theme (5 quick taps on the theme button) -------------
+// ---- Custom ambient theme and effect preferences -------------------------
 var THEME_CUSTOM_KEY='bt-theme-custom';
+var FX_SNOW_KEY='bt-fx-snow-always';
+var FX_FESTIVAL_KEY='bt-fx-festival';
 function getCustomTheme(){
   try{
     var c=JSON.parse(localStorage.getItem(THEME_CUSTOM_KEY)||'null');
@@ -1568,9 +1612,27 @@ function syncCtSliders(c){
   $('ctHVal').textContent=h+'°';$('ctH2Val').textContent=h2+'°';
   markCtPreset(c||null);
 }
+function syncFxToggles(){
+  var snow=$('snowAlwaysToggle'),festival=$('festivalFxToggle');
+  if(snow)snow.checked=document.documentElement.getAttribute('data-snow')==='on';
+  if(festival)festival.checked=document.documentElement.getAttribute('data-fx-festival')!=='off';
+}
+function setSnowAlways(on){
+  on=!!on;
+  document.documentElement.setAttribute('data-snow',on?'on':'auto');
+  try{localStorage.setItem(FX_SNOW_KEY,on?'1':'0');}catch(e){}
+  if(window.__btFx)window.__btFx.snowAlways=on;
+}
+function setFestivalFx(on){
+  on=!!on;
+  document.documentElement.setAttribute('data-fx-festival',on?'on':'off');
+  try{localStorage.setItem(FX_FESTIVAL_KEY,on?'1':'0');}catch(e){}
+  if(window.__btFx)window.__btFx.festival=on;
+}
 function openThemeCustom(){
   var mask=$('ctMask');if(!mask)return;
   syncCtSliders(getCustomTheme());
+  syncFxToggles();
   mask.classList.add('show');mask.setAttribute('aria-hidden','false');
   document.body.classList.add('ui-lock');
 }
@@ -1598,6 +1660,15 @@ function closeThemeCustom(){
   });
   $('ctAuto').onclick=function(){applyCustomTheme(null);syncCtSliders(null);toast('已恢复跟随日期');};
   $('ctDone').onclick=closeThemeCustom;
+  $('snowAlwaysToggle').onchange=function(){setSnowAlways(this.checked);};
+  $('festivalFxToggle').onchange=function(){setFestivalFx(this.checked);};
+  var themeRow=$('themeRow');
+  if(themeRow){
+    themeRow.onclick=openThemeCustom;
+    themeRow.onkeydown=function(e){
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();openThemeCustom();}
+    };
+  }
   mask.onclick=function(e){if(e.target===mask)closeThemeCustom();};
 })();
 
@@ -2025,21 +2096,10 @@ function setCycle(v){
   });
 }
 
-(function(){
-  var btn=$('themeBtn');if(!btn)return;
-  var taps=0,last=0,timer=0;
-  btn.onclick=function(){
-    var now=Date.now();
-    if(now-last>1800)taps=0;
-    last=now;clearTimeout(timer);timer=setTimeout(function(){taps=0;},1800);
-    if(taps===0){
-      var cur=document.documentElement.getAttribute('data-theme');
-      applyTheme(cur==='light'?'dark':'light',true);
-    }
-    taps++;
-    if(taps>=5){taps=0;clearTimeout(timer);openThemeCustom();}
-  };
-})();
+$('themeBtn').onclick=function(){
+  var cur=document.documentElement.getAttribute('data-theme');
+  applyTheme(cur==='light'?'dark':'light',true);
+};
 $('unlockToggle').onchange=function(){setUnlock(this.checked);};
 $('cloudToggle').onchange=function(){setCloud(this.checked);};
 $('freeppsToggle').onchange=function(){setFreepps(this.checked);};
