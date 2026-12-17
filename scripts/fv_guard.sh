@@ -11,10 +11,17 @@ _guard_alive() {
   case "$_p" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$_p" 2>/dev/null || return 1
 
-  _cl=$(timeout 1 cat "/proc/$_p/cmdline" 2>/dev/null)
-  case "$_cl" in
-    *fv_guard*|*fv_handler*|*inotifyd*) return 0 ;;
-  esac
+  if command -v xbt_cmdline >/dev/null 2>&1; then
+    xbt_cmdline "$_p" || return 1
+    case "$XBT_CMDLINE" in
+      *'fv_guard.sh _spawn'*|*'fv_guard.sh_spawn'*|*fv_handler.sh*) return 0 ;;
+    esac
+  else
+    _cl=$(cat "/proc/$_p/cmdline" 2>/dev/null)
+    case "$_cl" in
+      *fv_guard.sh*_spawn*|*fv_handler.sh*) return 0 ;;
+    esac
+  fi
   return 1
 }
 
@@ -58,6 +65,7 @@ _spawn() {
     esac
   fi
   /system/bin/inotifyd "$HANDLER" "$FV_NODE:w" >/dev/null 2>&1 &
+  _inopid=$!
   ( while true; do
       _v=$(cat "$FV_NODE" 2>/dev/null)
       if [ -n "$_v" ] && [ "$_v" != "0" ]; then
@@ -67,7 +75,8 @@ _spawn() {
       sleep 10
     done ) &
   echo $! > "$PIDFILE"
-  log "fv_guard: started pid=$(cat $PIDFILE)"
+  echo "$_inopid" > "$PIDFILE.inotify"
+  log "fv_guard: started pid=$(cat $PIDFILE) inotifyd=$_inopid"
   echo "started (pid $(cat $PIDFILE))"
 }
 
@@ -81,6 +90,15 @@ start_guard() {
 
     rm -f "$PIDFILE"
   fi
+  # A loop spawned by an earlier run may still be alive after its pidfile was
+  # lost; adopt it instead of spawning a second inotifyd + loop pair.
+  _lp=$(timeout 5 pgrep -f 'battery_tune_mc/scripts/fv_guard\.sh _spawn' 2>/dev/null | head -n1)
+  if [ -n "$_lp" ] && [ "$_lp" != "$$" ]; then
+    echo "$_lp" > "$PIDFILE"
+    log "fv_guard: adopted existing loop pid=$_lp"
+    echo "already running (pid $_lp)"
+    return 0
+  fi
   if command -v setsid >/dev/null 2>&1; then
     setsid sh "$XBT/scripts/fv_guard.sh" _spawn >/dev/null 2>&1
     _t=0
@@ -93,8 +111,21 @@ start_guard() {
         return 0
       fi
     done
+  else
+    ( sh "$XBT/scripts/fv_guard.sh" _spawn >/dev/null 2>&1 & )
+    _t=0
+    while [ "$_t" -lt 5 ]; do
+      sleep 1
+      _t=$((_t+1))
+      _p=$(cat "$PIDFILE" 2>/dev/null)
+      if _guard_alive "$_p"; then
+        echo "started (pid $_p)"
+        return 0
+      fi
+    done
   fi
-  _spawn
+  echo "not started"
+  return 1
 }
 
 stop_guard() {
@@ -103,7 +134,13 @@ stop_guard() {
     [ -n "$_p" ] && kill -9 "$_p" 2>/dev/null
     rm -f "$PIDFILE"
   fi
-  for _q in $(timeout 5 pgrep -f "$HANDLER" 2>/dev/null); do
+  if [ -f "$PIDFILE.inotify" ]; then
+    _ip=$(cat "$PIDFILE.inotify" 2>/dev/null)
+    [ -n "$_ip" ] && kill -9 "$_ip" 2>/dev/null
+    rm -f "$PIDFILE.inotify"
+  fi
+  for _q in $(timeout 5 pgrep -f "$HANDLER" 2>/dev/null) \
+            $(timeout 5 pgrep -f 'battery_tune_mc/scripts/fv_guard\.sh _spawn' 2>/dev/null); do
     kill -9 "$_q" 2>/dev/null
   done
   log "fv_guard: stopped"

@@ -32,15 +32,6 @@ cg_alive() {
   _pid=$(cat "$PIDF" 2>/dev/null)
   case "$_pid" in ''|*[!0-9]*) return 1 ;; esac
   [ "$_pid" -gt 1 ] 2>/dev/null || return 1
-
-  _tsf="$XBT/state/cg_started_ts"
-  if [ -s "$_tsf" ]; then
-    _ts=$(cat "$_tsf" 2>/dev/null); _now=$(date +%s)
-    case "$_ts" in ''|*[!0-9]*) ;; *)
-      [ $((_now - _ts)) -gt 86400 ] && return 1 ;;
-    esac
-  fi
-
   kill -0 "$_pid" 2>/dev/null || return 1
   return 0
 }
@@ -66,11 +57,29 @@ restart_cg() {
   fi
 }
 
+WDPIDF="$XBT/state/wd.pid"
+if [ -s "$WDPIDF" ]; then
+  _op=$(cat "$WDPIDF" 2>/dev/null)
+  case "$_op" in
+    ''|*[!0-9]*) ;;
+    *) if [ "$_op" != "$$" ] && kill -0 "$_op" 2>/dev/null; then
+         exit 0
+       fi ;;
+  esac
+fi
+echo $$ > "$WDPIDF" 2>/dev/null
+trap 'rm -f "$WDPIDF" 2>/dev/null' EXIT INT TERM
+
 log "started (pid $$, PID-file 模式，不读 /proc/<pid>/cmdline)"
 
 TICK=0
 while :; do
   TICK=$((TICK + 1))
+
+  if [ "$(cfg_get unlock 1)" != "1" ]; then
+    log "unlock=0，守护退出（不再复活 charge_guard）"
+    exit 0
+  fi
 
   if ! cg_alive; then
     restart_cg

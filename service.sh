@@ -82,20 +82,33 @@ log "service: real cycle = ${_rc:-未知} (qmax=$(cat $CYCLE_REAL_NODE 2>/dev/nu
 
 CF=$(cfg_get cycle_fake "")
 if [ -n "$CF" ]; then
-  _cur=$(cat "$CYCLE_NODE" 2>/dev/null)
-  if [ -n "$_cur" ] && [ "$_cur" != "$CF" ]; then
-    chmod 666 "$CYCLE_NODE" 2>/dev/null
-    echo "$CF" > "$CYCLE_NODE" 2>/dev/null
-    log "service: cycle_fake $_cur -> $CF"
-  fi
-
-  if [ -e "$CYCLE_NODE2" ]; then
-    _cur2=$(cat "$CYCLE_NODE2" 2>/dev/null)
-    if [ -n "$_cur2" ] && [ "$_cur2" != "$CF" ]; then
-      chmod 666 "$CYCLE_NODE2" 2>/dev/null
-      echo "$CF" > "$CYCLE_NODE2" 2>/dev/null
+  if cycle_node_writable; then
+    if cycle_write "$CF"; then
+      log "service: cycle_fake applied -> $CF"
+    else
+      log "service: cycle_fake write failed (node rejected $CF)"
     fi
+  else
+    log "service: cycle node not writable, cycle_fake skipped"
   fi
+else
+  # No disguise configured: make sure a fake value persisted by FG is rolled
+  # back to the recorded real cycle count on every boot.
+  _real=$(cycle_real_authoritative)
+  [ -n "$_real" ] || _real=$(cycle_real_read)
+  _cur=$(cat "$CYCLE_NODE" 2>/dev/null)
+  case "$_real" in
+    ''|*[!0-9]*) ;;
+    *)
+      if [ "$_cur" != "$_real" ] && cycle_node_writable; then
+        if cycle_write "$_real"; then
+          log "service: stale cycle value $_cur restored -> $_real"
+        else
+          log "service: stale cycle value $_cur restore failed"
+        fi
+      fi
+      ;;
+  esac
 fi
 
 if [ -n "$CF" ]; then
@@ -117,7 +130,7 @@ esac
 
 POWER_NODE=$(direct_current_nodes | head -n 1)
 CUR_NODE=$(current_node)
-if { [ -n "$POWER_NODE" ] && [ -w "$POWER_NODE" ]; } || { [ -n "$CUR_NODE" ] && [ -w "$CUR_NODE" ]; }; then
+if [ "$UNLOCK" = "1" ] && [ -n "$POWER_NODE" ]; then
   mkdir -p $XBT/state 2>/dev/null
 
   snapshot_current_limit "$CUR_NODE"
@@ -126,7 +139,7 @@ if { [ -n "$POWER_NODE" ] && [ -w "$POWER_NODE" ]; } || { [ -n "$CUR_NODE" ] && 
   direct_set_thermal
   log "service: thermal_remove -> $(thermal_target)"
 else
-  log "service: no writable charge-current node; thermal node left unchanged"
+  log "service: unlock=$UNLOCK, no writable charge-current node (power=${POWER_NODE:-none}); skip direct init"
 fi
 
 # Re-launch so an in-place module update never keeps an old guard process.
@@ -154,25 +167,23 @@ xbt_kill 'battery_tune_mc/scripts/cloud_guard\.sh watch' 'battery_tune_mc/script
 log "service: cloud_guard watch started"
 
 xbt_kill 'battery_tune_mc/scripts/apl\.sh' 'battery_tune_mc/scripts/apl.sh'
-rm -f "$XBT/state/apl_target_ma" "$XBT/state/apl_lock_until" "$XBT/state/apl_urgent" 2>/dev/null
-( setsid sh $XBT/scripts/apl.sh >/dev/null 2>&1 < /dev/null & )
-log "service: apl(自适应功率爬坡器) started"
+if [ "$UNLOCK" = "1" ]; then
+  rm -f "$XBT/state/apl_target_ma" "$XBT/state/apl_lock_until" "$XBT/state/apl_urgent" 2>/dev/null
+  ( setsid sh $XBT/scripts/apl.sh >/dev/null 2>&1 < /dev/null & )
+  log "service: apl(自适应功率爬坡器) started"
+else
+  log "service: unlock=0, apl not started"
+fi
 
 sh $XBT/scripts/freepps.sh boot >>"$LOG" 2>&1
 
 rm -f "$XBT/state/inf_settle_ts" "$XBT/state/inf_selfcheck_ts" \
-      "$XBT/state/cg_last_write_ts" "$XBT/state/cg_gap_log_ts" 2>/dev/null
+      "$XBT/state/cg_last_write_ts" "$XBT/state/cg_gap_log_ts" \
+      "$XBT/state/inf_settled" "$XBT/state/inf_settle_fail" \
+      "$XBT/state/inf_node_capped" "$XBT/state/inf_override_cnt" \
+      "$XBT/state/rewrite_streak" 2>/dev/null
 
-rm -f "$XBT/state/inf_settled" "$XBT/state/inf_settle_fail" 2>/dev/null
-
-if [ -f "$XBT/state/inf_node_capped" ] && [ ! -f "$XBT/state/_mig_381_capped" ]; then
-  _oc=$(cat "$XBT/state/inf_node_capped" 2>/dev/null)
-  rm -f "$XBT/state/inf_node_capped" 2>/dev/null
-  : > "$XBT/state/_mig_381_capped" 2>/dev/null
-  log "service: v3.8.1 迁移 — 已清除旧版误判的 inf_node_capped (原值 ${_oc:-?}；无线节点被误算进最小值所致)"
-fi
-
-log "service: cleared stale throttle timestamps (inf_settle_ts/cg_last_write_ts/inf_settled)"
+log "service: cleared stale throttle timestamps (inf_settle_ts/cg_last_write_ts/inf_settled/inf_node_capped)"
 log "service: end"
 
 exit 0

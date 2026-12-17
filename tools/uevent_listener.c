@@ -16,6 +16,36 @@ struct sockaddr_nl {
   unsigned int nl_groups;
 };
 
+struct iovec {
+  void *iov_base;
+  unsigned long iov_len;
+};
+
+/* arm64 kernel struct user_msghdr */
+struct msghdr {
+  void *msg_name;
+  unsigned int msg_namelen;
+  int __pad0;
+  struct iovec *msg_iov;
+  unsigned long msg_iovlen;
+  void *msg_control;
+  unsigned long msg_controllen;
+  unsigned int msg_flags;
+  int __pad1;
+};
+
+struct cmsghdr {
+  unsigned long cmsg_len;
+  int cmsg_level;
+  int cmsg_type;
+};
+
+struct ucred {
+  int pid;
+  unsigned int uid;
+  unsigned int gid;
+};
+
 /* one tracked supply */
 struct slot {
   char name[40];
@@ -61,13 +91,15 @@ static int starts(const char *s, const char *p) {
   return 1;
 }
 
-/* copy field value (up to len) from "KEY=value\0" pointer */
+/* copy field value (up to len) from "KEY=value\0" pointer.
+   Kernel uevent records are NUL-delimited, so spaces are part of the value
+   (e.g. "Not charging") and must not terminate it. */
 static void copyval(char *dst, int len, const char *kv) {
   int i = 0;
   while (kv[i] && kv[i] != '=') i++;
   if (kv[i] == '=') i++;
   int j = 0;
-  while (kv[i] && kv[i] != ' ' && kv[i] != '\n' && j < len - 1) dst[j++] = kv[i++];
+  while (kv[i] && kv[i] != '\n' && j < len - 1) dst[j++] = kv[i++];
   dst[j] = 0;
 }
 
@@ -82,24 +114,56 @@ void _start(void) {
   addr.nl_groups = 1;
   if (sc3(200, fd, (long)&addr, sizeof(addr)) < 0) sys_exit(1);
 
+  /* Ask for SCM_CREDENTIALS so only messages sent by the kernel (pid 0) are
+     accepted; unprivileged userspace cannot forge a uevent wakeup token. */
+  int one = 1;
+  sc6(208, fd, 1 /* SOL_SOCKET */, 16 /* SO_PASSCRED */, (long)&one, sizeof(one), 0);
+
   struct slot slots[8];
   for (int i = 0; i < 8; i++) { slots[i].used = 0; slots[i].name[0] = 0; slots[i].sig[0] = 0; }
 
   char buf[8192];
+  union { long align; char b[64]; } ctrl;
   char name[40], sig[32], v[16];
 
   for (;;) {
-    long n = sc6(207, fd, (long)buf, sizeof(buf) - 1, 0, 0, 0);
-    if (n <= 0) continue;
-    buf[n] = 0;
-    if (!starts(buf, "SUBSYSTEM=power_supply") && !starts(buf, "change@") && !starts(buf, "add@") && !starts(buf, "remove@")) {
-      /* cheap reject: payload after the action line */
-      int has = 0;
-      for (long i = 0; i + 21 < n; i++) {
-        if (buf[i] == 'S' && starts(buf + i, "SUBSYSTEM=power_supply")) { has = 1; break; }
-      }
-      if (!has) continue;
+    struct iovec iov;
+    iov.iov_base = buf;
+    iov.iov_len = sizeof(buf) - 1;
+    struct msghdr msg;
+    msg.msg_name = 0;
+    msg.msg_namelen = 0;
+    msg.__pad0 = 0;
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = (void *)ctrl.b;
+    msg.msg_controllen = sizeof(ctrl.b);
+    msg.msg_flags = 0;
+    msg.__pad1 = 0;
+    long n = sc3(212 /* recvmsg */, fd, (long)&msg, 0);
+    if (n <= 0) {
+      if (n < 0) sys_exit(2);
+      continue;
     }
+    int kernel = 0;
+    if (msg.msg_controllen >= sizeof(struct cmsghdr) + sizeof(struct ucred)) {
+      struct cmsghdr *c = (struct cmsghdr *)ctrl.b;
+      if (c->cmsg_len >= sizeof(struct cmsghdr) + sizeof(struct ucred) &&
+          c->cmsg_level == 1 /* SOL_SOCKET */ && c->cmsg_type == 2 /* SCM_CREDENTIALS */) {
+        struct ucred *cr = (struct ucred *)(ctrl.b + sizeof(struct cmsghdr));
+        if (cr->pid == 0) kernel = 1;
+      }
+    }
+    if (!kernel) continue;
+    buf[n] = 0;
+
+    int is_power_supply = 0;
+    for (long i = 0; i < n; i++) {
+      if (i != 0 && buf[i - 1] != 0) continue;
+      const char *kv = buf + i;
+      if (starts(kv, "SUBSYSTEM=power_supply") && kv[22] == 0) { is_power_supply = 1; break; }
+    }
+    if (!is_power_supply) continue;
 
     name[0] = 0; sig[0] = 0;
     int has_status = 0, has_online = 0, has_present = 0;

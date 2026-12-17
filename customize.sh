@@ -79,13 +79,16 @@ xbt_kill_all_old() {
       *battery_tune_mc*) kill -9 "$_tp" 2>/dev/null ;;
     esac
   done
-  for _pat in 'battery_tune_mc/scripts/charge_guard\.sh' \
+  for _pat in 'battery_tune_mc/scripts/guard_watchdog\.sh' \
+              'battery_tune_mc/scripts/apl\.sh' \
+              'battery_tune_mc/scripts/charge_guard\.sh' \
               'battery_tune_mc/scripts/cycle_guard\.sh' \
               'battery_tune_mc/scripts/cloud_guard\.sh' \
               'battery_tune_mc/scripts/diag_log\.sh' \
               'battery_tune_mc/scripts/fv_guard\.sh' \
               'battery_tune_mc/scripts/fv_handler\.sh' \
               'battery_tune_mc/bin/freepps' \
+              'battery_tune_mc/bin/uevent_listener' \
               'battery_tune_mc/bin/inotifyd' ; do
     for _p in $(pgrep -f "$_pat" 2>/dev/null); do kill -9 "$_p" 2>/dev/null; done
   done
@@ -137,7 +140,7 @@ if [ -d "$PREV" ]; then
   if [ -d "$PREV/state" ]; then
     mkdir -p "$MODPATH/state"
 
-    for _sf in direct_current_defaults direct_control_defaults last_real_cycle.txt baa_fmt cloud_guard.state extra_dirs.txt fv_default current_limit_node current_limit_default inf_node_capped; do
+    for _sf in direct_current_defaults direct_control_defaults last_real_cycle.txt baa_fmt cloud_guard.state extra_dirs.txt fv_default current_limit_node current_limit_default; do
       [ -f "$PREV/state/$_sf" ] && cp -f "$PREV/state/$_sf" "$MODPATH/state/$_sf" 2>/dev/null
     done
 

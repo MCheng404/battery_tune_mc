@@ -47,12 +47,16 @@ fi
 xbt_kill 'battery_tune_mc/bin/freepps' 'battery_tune_mc/bin/freepps'
 xbt_kill '^freepps$' 'freepps'
 
+xbt_kill 'battery_tune_mc/scripts/guard_watchdog\.sh' 'battery_tune_mc/scripts/guard_watchdog.sh'
 xbt_kill 'battery_tune_mc/scripts/charge_guard\.sh'   'battery_tune_mc/scripts/charge_guard.sh'
 xbt_kill 'battery_tune_mc/scripts/cycle_guard\.sh'    'battery_tune_mc/scripts/cycle_guard.sh'
 xbt_kill 'battery_tune_mc/scripts/cloud_guard\.sh'    'battery_tune_mc/scripts/cloud_guard.sh'
 xbt_kill 'battery_tune_mc/scripts/diag_log\.sh'       'battery_tune_mc/scripts/diag_log.sh'
 xbt_kill 'battery_tune_mc/scripts/fv_guard\.sh'       'battery_tune_mc/scripts/fv_guard.sh'
 xbt_kill 'battery_tune_mc/scripts/fv_handler\.sh'     'battery_tune_mc/scripts/fv_handler.sh'
+xbt_kill 'battery_tune_mc/scripts/apl\.sh'            'battery_tune_mc/scripts/apl.sh'
+xbt_kill 'battery_tune_mc/bin/uevent_listener'        'battery_tune_mc/bin/uevent_listener'
+xbt_clean_stuck_tr 2>/dev/null
 rm -f /data/local/tmp/xt_fv_guard.pid /data/local/tmp/xt_cycle_guard.pid 2>/dev/null
 rm -f $XBT/state/thermal_restore_active 2>/dev/null
 
@@ -141,15 +145,23 @@ esac
 #
 
 _cycle_target() {
-  _t=""
+  # Authoritative real value first: qmax node, then the recorded real file.
+  # Never take max() with the displayed cyclecount nodes because those may hold
+  # the disguised (fake) value, which is often larger than the real count.
   for _s in "$(cat "$CYCLE_REAL_NODE" 2>/dev/null)" \
-            "$(cat "$CYCLE_REAL_FILE" 2>/dev/null)" \
-            "$(cat "${CYCLE_NODE:-/sys/class/xm_power/fg_master/cyclecount}" 2>/dev/null)" \
+            "$(cat "$CYCLE_REAL_FILE" 2>/dev/null)"; do
+    case "$_s" in ''|*[!0-9]*) continue ;; esac
+    [ "$_s" -gt 0 ] 2>/dev/null || continue
+    echo "$_s"; return
+  done
+  # Last resort: if there is no disguise configured, the FG node itself is real.
+  [ -z "$(cfg_get cycle_fake '')" ] || return 0
+  for _s in "$(cat "${CYCLE_NODE:-/sys/class/xm_power/fg_master/cyclecount}" 2>/dev/null)" \
             "$(cat "${CYCLE_NODE2:-/sys/class/power_supply/battery/cycle_count}" 2>/dev/null)"; do
     case "$_s" in ''|*[!0-9]*) continue ;; esac
-    if [ -z "$_t" ] || [ "$_s" -gt "$_t" ] 2>/dev/null; then _t="$_s"; fi
+    [ "$_s" -gt 0 ] 2>/dev/null || continue
+    echo "$_s"; return
   done
-  echo "$_t"
 }
 _cf=$(cfg_get cycle_fake "")
 _tgt=$(_cycle_target)
@@ -230,7 +242,7 @@ _devc0=$(cfg_get dev_code "")
 
 _mine0=""
 _dtbo_choice0=$(cat "$XBT/state/dtbo_choice" 2>/dev/null)
-_hz0=$(echo "$_dtbo_choice0" | sed -n 's/^[a-z]*-\([0-9]*\)$/\1/p')
+_hz0="${_dtbo_choice0##*-}"
 case "$_hz0" in
   120|132|144|165)
     [ -f "$XBT/dtbo/${_hz0}hz.dtb" ] && _mine0="$XBT/dtbo/${_hz0}hz.dtb" ;;
@@ -290,7 +302,8 @@ rm -f /sdcard/xt_toolbox.log 2>/dev/null
   echo "       fake_pps_ptf=$(cat /sys/class/xm_power/charger/quick_charge/fake_pps_ptf 2>/dev/null)"
   echo "       wired_thermal_remove=$(cat /sys/class/xm_power/charger/charger_thermal/wired_thermal_remove 2>/dev/null)"
   echo "       smart_fv=$(cat /sys/class/xm_power/charger/smart_charge/smart_fv 2>/dev/null)"
-  echo "[PSS]  $(pm list packages -d 2>/dev/null | grep -c PowerSaveService) 个 PowerSaveService 仍被禁用"
+  _pss_dis=$(dumpsys package com.miui.securitycenter 2>/dev/null | sed -n '/disabledComponents:/,/enabledComponents:/p' | grep -c PowerSaveService)
+  echo "[PSS]  PowerSaveService 在 disabledComponents 命中: ${_pss_dis:-0} 条 (0=未被禁用)"
   echo "[文件] /data/adb/modules/freepps: $( [ -d /data/adb/modules/freepps ] && echo 存在 || echo 已清 )"
   echo "[提示] 建议重启一次，让所有运行时节点彻底回到系统默认"
 } >> "$BK/卸载残留.txt" 2>/dev/null

@@ -310,6 +310,20 @@ build_and_flash() {
   return $rc
 }
 
+choice_hz() {
+  _ch=""
+  [ -f "$XBT/state/dtbo_choice" ] && IFS= read -r _ch < "$XBT/state/dtbo_choice" 2>/dev/null
+  _ch=${_ch%$'\r'}
+  case "$_ch" in *-*) ;; *) return 1 ;; esac
+  _hz="${_ch##*-}"
+  case "$_hz" in
+    120|132|144|165) ;;
+    *) return 1 ;;
+  esac
+  [ -f "$XBT/dtbo/${_hz}hz.dtb" ] || return 1
+  echo "$_hz"
+}
+
 case "$1" in
   status) show_status ;;
   list) list_candidates ;;
@@ -318,14 +332,14 @@ case "$1" in
   flash) do_flash "$2" "$3" ;;
   build) build_and_flash "$2" "$3" ;;
   flashlocal)
-    _choice=$(cat "$XBT/state/dtbo_choice" 2>/dev/null)
-    _hz=$(echo "$_choice" | sed -n 's/^[a-z]*-\([0-9]*\)$/\1/p')
-    case "$_hz" in 120|132|144|165) ;;
+    _hz=$(choice_hz)
+    case "$_hz" in
+      120|132|144|165) ;;
       *) echo "没有已选帧率记录，请用: dtbo.sh build <hz> [slot]"; exit 1 ;;
     esac
     build_and_flash "$_hz" "${2:-$(slot_letter)}"
     ;;
-  haslocal) if [ -s "$XBT/state/dtbo_choice" ]; then echo "yes"; else echo "no"; fi ;;
+  haslocal) if [ -n "$(choice_hz)" ]; then echo "yes"; else echo "no"; fi ;;
   autobackup) autobackup ;;
   dirs) show_dirs ;;
   dirslist) list_extra_dirs ;;

@@ -22,7 +22,7 @@ sub_unlock() {
 sub_pss() {
   echo
   echo "低电量锁容服务 (PowerSaveService) 当前: $(pss_state)"
-  echo "  1) 禁用 —— 注意：会让「电池健康度」不显示（v2.9.10 起默认【不】禁用）"
+  echo "  1) 禁用 —— 注意：会让「电池健康度」不显示（默认开启禁用，即 pss_disable=1；可在 WebUI 关闭）"
   echo "  2) 恢复启用（恢复电池健康度显示）"
   printf "选择: "; read n
 

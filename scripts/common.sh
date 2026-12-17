@@ -179,30 +179,50 @@ cycle_real_read() {
   echo "$_r"
 }
 
+# Real cycle count without ever trusting the disguised FG node: qmax node
+# first, then the recorded real value file.
+cycle_real_authoritative() {
+  _aq=$(cat "$CYCLE_REAL_NODE" 2>/dev/null)
+  case "$_aq" in ''|*[!0-9]*) _aq="" ;; esac
+  if [ -z "$_aq" ]; then
+    _aq=$(cat "$CYCLE_REAL_FILE" 2>/dev/null)
+    case "$_aq" in ''|*[!0-9]*) _aq="" ;; esac
+  fi
+  echo "$_aq"
+}
+
 cycle_real_capture() {
+  _q=$(cat "$CYCLE_REAL_NODE" 2>/dev/null)
+  case "$_q" in ''|*[!0-9]*) _q="" ;; esac
   _cur=$(cycle_real_read)
   [ -n "$_cur" ] || return 1
   _cf=$(cfg_get cycle_fake "")
   _old=$(cat "$CYCLE_REAL_FILE" 2>/dev/null)
   case "$_old" in ''|*[!0-9]*) _old="" ;; esac
   if [ -z "$_old" ]; then
+    if [ -n "$_cf" ] && [ -z "$_q" ]; then
+      return 1
+    fi
     mkdir -p $XBT/state 2>/dev/null
     echo "$_cur" > "$CYCLE_REAL_FILE" 2>/dev/null
     log "cycle: real value captured $_cur (was empty)"
     return 0
   fi
-  if [ -z "$_cf" ]; then
-
-    if [ "$_cur" -gt "$_old" ]; then
-      echo "$_cur" > "$CYCLE_REAL_FILE" 2>/dev/null
-      log "cycle: real value updated $_old -> $_cur (no disguise)"
-    fi
-  else
-
+  if [ "$_cur" = "$_old" ]; then
+    return 0
+  fi
+  if [ -n "$_cf" ] && [ -z "$_q" ]; then
+    # No authoritative qmax node: cycle_real_read falls back to the disguised
+    # FG node, so only accept it for repairing an obviously polluted record.
     if [ "$_old" = "$_cf" ] && [ "$_cur" != "$_cf" ]; then
       echo "$_cur" > "$CYCLE_REAL_FILE" 2>/dev/null
       log "cycle: last_real was polluted by fake ($_cf) -> corrected to $_cur"
     fi
+    return 0
+  fi
+  if [ "$_cur" -gt "$_old" ] 2>/dev/null; then
+    echo "$_cur" > "$CYCLE_REAL_FILE" 2>/dev/null
+    log "cycle: real value updated $_old -> $_cur (disguise=${_cf:-off})"
   fi
   return 0
 }
@@ -232,7 +252,7 @@ cycle_write() {
 
   # Best effort only: this mirror node takes the value from the FG later.
   if [ -e "$CYCLE_NODE2" ] && [ "$CYCLE_NODE2" != "$CYCLE_NODE" ]; then
-    echo "$_cv" > "$CYCLE_NODE2" 2>/dev/null
+    echo "$_cv" 2>/dev/null > "$CYCLE_NODE2"
   fi
   return 0
 }
@@ -322,7 +342,23 @@ esac
 [ "$THERMAL_CEIL" -gt 0 ] 2>/dev/null || THERMAL_CEIL="$DEF_THERMAL_CEIL"
 
 if [ -z "$(grep -E '^thermal_ceil=' "$CONF" 2>/dev/null | tail -n 1 | cut -d= -f2-)" ]; then
-  _dtc=$(detect_dt_thermal_ceil 2>/dev/null)
+  # Cache the device-tree probe per boot (post-fs-data clears it on boot) so
+  # every script/status refresh does not parse the DTB blob again.
+  _tcache="$XBT/state/dt_thermal_ceil"
+  _dtc=$(cat "$_tcache" 2>/dev/null)
+  case "$_dtc" in
+    ''|*[!0-9]*)
+      _dtc=$(detect_dt_thermal_ceil 2>/dev/null)
+      case "$_dtc" in
+        ''|*[!0-9]*) : ;;
+        *)
+          if [ "$_dtc" -ge 400 ] 2>/dev/null && [ "$_dtc" -le 750 ] 2>/dev/null; then
+            echo "$_dtc" > "$_tcache" 2>/dev/null
+          fi
+          ;;
+      esac
+      ;;
+  esac
   case "$_dtc" in
     ''|*[!0-9]*) : ;;
     *)
@@ -332,6 +368,7 @@ if [ -z "$(grep -E '^thermal_ceil=' "$CONF" 2>/dev/null | tail -n 1 | cut -d= -f
       ;;
   esac
   unset _dtc
+  unset _tcache
 fi
 
 THERMAL_HYST=${THERMAL_HYST:-30}
@@ -412,11 +449,25 @@ DIRECT_WIRELESS_MAG_CTRL=/sys/class/xm_power/charger/charger_thermal/wireless_ma
 DIRECT_WIRED_THERMAL_REMOVE=/sys/class/xm_power/charger/charger_thermal/wired_thermal_remove
 DIRECT_WIRELESS_THERMAL_REMOVE=/sys/class/xm_power/charger/charger_thermal/wireless_thermal_remove
 
+# Root passes [ -w ] even on 0444 sysfs attributes (kernel then rejects the
+# write with EACCES), so inspect the permission bits instead.
+node_may_write() {
+  [ -e "$1" ] || return 1
+  _nm=$(stat -c %a "$1" 2>/dev/null)
+  case "$_nm" in ''|*[!0-9]*) return 1 ;; esac
+  _m=$((_nm % 1000))
+  _u=$((_m / 100)); _g=$(( (_m / 10) % 10 )); _o=$((_m % 10))
+  for _d in "$_u" "$_g" "$_o"; do
+    case "$_d" in 2|3|6|7) return 0 ;; esac
+  done
+  return 1
+}
+
 direct_current_nodes() {
   _out=0
   for _p in "$DIRECT_WIRED" "$DIRECT_WIRED2" "$DIRECT_WIRELESS"; do
     [ -e "$_p" ] || continue
-    if [ -w "$_p" ]; then echo "$_p"; _out=1; fi
+    if node_may_write "$_p"; then echo "$_p"; _out=1; fi
   done
 
   [ "$_out" = "1" ] && return 0
@@ -426,7 +477,8 @@ direct_current_nodes() {
     /sys/class/power_supply/battery/constant_charge_current_max \
     /sys/class/power_supply/battery/constant_charge_current
   do
-    [ -e "$_p" ] && echo "$_p"
+    [ -e "$_p" ] || continue
+    node_may_write "$_p" && echo "$_p"
   done
 }
 
@@ -516,7 +568,7 @@ thermal_target() {
   case "$_t" in
     ''|*[!0-9-]*) echo 1; return ;;
   esac
-  _on=${THERMAL_CEIL:-560}
+  _on=${THERMAL_CEIL:-580}
   _off=$((_on - ${THERMAL_HYST:-30}))
 
   _st=$(cat "$THERMAL_GATE_FILE" 2>/dev/null)
@@ -543,9 +595,12 @@ direct_set_thermal() {
 }
 
 dt_curr_cap_ma() {
+  _dcache="$XBT/state/dt_curr_cap_ma"
+  _dc=$(cat "$_dcache" 2>/dev/null)
+  case "$_dc" in ''|*[!0-9]*) ;; *) echo "$_dc"; return ;; esac
   _f=/proc/device-tree/soc/mca_strategy_quick_charge/div_max_curr
   [ -e "$_f" ] || { echo ""; return; }
-  od -An -tu1 -v "$_f" 2>/dev/null | awk '
+  _dc=$(od -An -tu1 -v "$_f" 2>/dev/null | awk '
     { for(i=1;i<=NF;i++) a[++n]=$i }
     END{
       if(n<4){print ""; exit}
@@ -555,7 +610,25 @@ dt_curr_cap_ma() {
         if(v>max) max=v
       }
       print max
-    }'
+    }')
+  case "$_dc" in
+    ''|*[!0-9]*) echo "" ;;
+    *)
+      [ "$_dc" -gt 0 ] && echo "$_dc" > "$_dcache" 2>/dev/null
+      echo "$_dc"
+      ;;
+  esac
+}
+
+apl_ceiling_ma() {
+  _ac=20000
+  _ad=$(dt_curr_cap_ma 2>/dev/null)
+  case "$_ad" in ''|*[!0-9]*) _ad="" ;; esac
+  [ -n "$_ad" ] && [ "$_ad" -gt 0 ] && [ "$_ad" -lt "$_ac" ] && _ac="$_ad"
+  _ao=$(cfg_get apl_max_ma "")
+  case "$_ao" in ''|*[!0-9]*) ;; *)
+    [ "$_ao" -gt 0 ] && [ "$_ao" -lt "$_ac" ] && _ac="$_ao" ;; esac
+  echo "$_ac"
 }
 
 tier_target_ma() {
@@ -563,13 +636,9 @@ tier_target_ma() {
   case "$1" in
     inf)
 
-      _cap=20000
-      _dc=$(dt_curr_cap_ma 2>/dev/null)
-      case "$_dc" in ''|*[!0-9]*) _dc="" ;; esac
-      [ -n "$_dc" ] && [ "$_dc" -gt 0 ] && [ "$_dc" -lt "$_cap" ] && _cap="$_dc"
-      _om=$(cfg_get apl_max_ma "")
-      case "$_om" in ''|*[!0-9]*) ;; *)
-        [ "$_om" -gt 0 ] && [ "$_om" -lt "$_cap" ] && _cap="$_om" ;; esac
+      _cap=$(apl_ceiling_ma 2>/dev/null)
+      case "$_cap" in ''|*[!0-9]*) _cap=20000 ;; esac
+      [ "$_cap" -gt 0 ] || _cap=20000
       _at=$(cat "$XBT/state/apl_target_ma" 2>/dev/null)
       case "$_at" in ''|*[!0-9]*) _at="" ;; esac
       if [ -n "$_at" ] && [ "$_at" -ge 2000 ]; then

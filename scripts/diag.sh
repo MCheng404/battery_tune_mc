@@ -83,7 +83,8 @@ else
   echo "分区设备   : $_ddev <不存在>"
 fi
 _dchoice=$(cat "$XBT/state/dtbo_choice" 2>/dev/null)
-_dhz=$(echo "$_dchoice" | sed -n 's/^[a-z]*-\([0-9]*\)$/\1/p')
+_dhz=""
+case "$_dchoice" in *-*) _dhz="${_dchoice##*-}" ;; esac
 case "$_dhz" in
   120|132|144|165)
     [ -f "$XBT/dtbo/${_dhz}hz.dtb" ] && _dlimg="$XBT/dtbo/${_dhz}hz.dtb" ;;

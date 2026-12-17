@@ -40,20 +40,11 @@ echo "$_me" > "$PIDF" 2>/dev/null
 trap 'rm -f "$PIDF" 2>/dev/null' EXIT INT TERM
 
 ceiling() {
-
-  _c=20000
-  _d=$(dt_curr_cap_ma 2>/dev/null); case "$_d" in ''|*[!0-9]*) _d="" ;; esac
-  if [ -n "$_d" ] && [ "$_d" -gt 0 ]; then
-    [ "$_d" -lt "$_c" ] && _c="$_d"
-  fi
-
-  _o=$(cfg_get apl_max_ma "")
-  case "$_o" in ''|*[!0-9]*) ;; *)
-    [ "$_o" -gt 0 ] && [ "$_o" -lt "$_c" ] && _c="$_o" ;; esac
-  echo "$_c"
+  apl_ceiling_ma
 }
 
-rd() { _x=$(cat "$1" 2>/dev/null); case "$_x" in ''|*[!0-9-]*) echo 0 ;; *) echo "$_x" ;; esac; }
+rd() { _x=""; IFS= read -r _x < "$1" 2>/dev/null || _x=""; case "$_x" in ''|*[!0-9-]*) echo 0 ;; *) echo "$_x" ;; esac; }
+rdraw() { _y=""; IFS= read -r _y < "$1" 2>/dev/null || _y=""; echo "$_y"; }
 vterm_mv() {
   _f=/proc/device-tree/soc/mca_strategy_quick_charge/max_vbat
   [ -e "$_f" ] || { echo 4570; return; }
@@ -79,8 +70,8 @@ sam() {
   PBAT=$(( VBAT * IBAT / 1000 ))
   TB=$(( $(rd $B/temp) / 10 ))
   UON=$(rd /sys/class/power_supply/usb/online)
-  ST=$(cat $B/status 2>/dev/null)
-  VTERM=$(vterm_mv); case "$VTERM" in ''|*[!0-9]*) VTERM=4570 ;; esac
+  USBV=$(rd /sys/class/power_supply/usb/voltage_now)
+  ST=$(rdraw $B/status)
 }
 
 # ---------------- profile ----------------
@@ -106,6 +97,15 @@ hard_fault() {
 }
 
 CAP=$(ceiling)
+VTERM=$(vterm_mv); case "$VTERM" in ''|*[!0-9]*) VTERM=4570 ;; esac
+USBV=0
+
+trim_csv() {
+  [ -f "$APL_LOG" ] || return 0
+  [ $((LOOP % 120)) -eq 0 ] || return 0
+  _lc=$(wc -l < "$APL_LOG" 2>/dev/null); case "$_lc" in ''|*[!0-9]*) _lc=0 ;; esac
+  [ "$_lc" -gt 2000 ] && { tail -n 1000 "$APL_LOG" > "$APL_LOG.t" 2>/dev/null && mv -f "$APL_LOG.t" "$APL_LOG" 2>/dev/null; }
+}
 
 _FH=$(ffc_temp_high_c)
 T_UP=$(( _FH - 8 ))
@@ -140,11 +140,12 @@ log "started pid=$$ dev=$DEV ceiling=${CAP}mA target=${TARGET}mA learned=${_BEST
 PREV_UON=0
 PREV_IBAT=0; STAB_IBAT=0
 LOW_CNT=0; STABLE_CNT=0
-LAST_UP=$(now); WARM_START=0
+LAST_UP=$(now); WARM_START=0; LOOP=0
 
 while :; do
   sam
   _t=$(now)
+  LOOP=$((LOOP + 1))
 
   if [ "$UON" = "1" ] && [ "$PREV_UON" != "1" ]; then
     WARM_START=$_t
@@ -161,16 +162,17 @@ while :; do
   [ "$VBAT" -ge $((VTERM - 30)) ] && _let="CV段($VBAT/$VTERM)"
 
   if [ -n "$_let" ]; then
-    ap "$CAP"
+    TARGET="$CAP"; ap "$CAP"
 
     [ -f "$APL_LOG" ] || echo "ts,soc,vbat,ibat,pbat,tb,usbV,target,locked,warm" > "$APL_LOG" 2>/dev/null
-    echo "$_t,$SOC,$VBAT,$IBAT,$PBAT,$TB,$(rd /sys/class/power_supply/usb/voltage_now),$CAP,0,0" >> "$APL_LOG" 2>/dev/null
+    echo "$_t,$SOC,$VBAT,$IBAT,$PBAT,$TB,$USBV,$CAP,0,0" >> "$APL_LOG" 2>/dev/null
+    trim_csv
     sleep 5; continue
   fi
 
-  prof_set "seen" "$_t"
+  if [ $((LOOP % 12)) -eq 1 ]; then prof_set "seen" "$_t"; fi
 
-  if hard_fault; then
+  if [ $((LOOP % 12)) -eq 1 ] && hard_fault; then
     NEW=$(( IBAT * 80 / 100 ))
     _bfloor=$(( CAP * 50 / 100 ))
     [ "$NEW" -lt "$_bfloor" ] && NEW="$_bfloor"
@@ -230,15 +232,14 @@ while :; do
   fi
 
   if [ "$_locked" = "0" ] && [ "$TB" -lt "$T_UP" ] && [ "$TARGET" -lt "$CAP" ]; then
-    _warm=0
-    [ "$WARM_START" -gt 0 ] && [ $(( _t - WARM_START )) -lt "$WARMUP_S" ] && _warm=1
     _step=0; _need=99
-    if [ "$_warm" = "1" ]; then
-      _step=$(( TARGET * 8 / 100 )); _need=3
+    if [ $((TARGET * 10)) -ge $((CAP * 9)) ]; then
+      # Near the ceiling: conservative +3% only after 9 stable samples.
+      if [ "$STABLE_CNT" -ge 9 ]; then
+        _step=$(( TARGET * 3 / 100 )); _need=9
+      fi
     elif [ "$STABLE_CNT" -ge 6 ]; then
       _step=$(( TARGET * 6 / 100 )); _need=6
-    elif [ "$STABLE_CNT" -ge 9 ]; then
-      _step=$(( TARGET * 3 / 100 )); _need=9
     fi
     [ "$_step" -lt 200 ] && _step=200
     if [ "$_step" -gt 0 ] && [ "$STABLE_CNT" -ge "$_need" ] && [ $(( _t - LAST_UP )) -ge 15 ]; then
@@ -280,9 +281,8 @@ while :; do
   # ---- CSV ----
   [ -f "$APL_LOG" ] || echo "ts,soc,vbat,ibat,pbat,tb,usbV,target,locked,warm" > "$APL_LOG" 2>/dev/null
   _w2=0; [ "$WARM_START" -gt 0 ] && [ $(( _t - WARM_START )) -lt "$WARMUP_S" ] && _w2=1
-  echo "$_t,$SOC,$VBAT,$IBAT,$PBAT,$TB,$(rd /sys/class/power_supply/usb/voltage_now),$TARGET,$_locked,$_w2" >> "$APL_LOG" 2>/dev/null
-  _lc=$(wc -l < "$APL_LOG" 2>/dev/null); case "$_lc" in ''|*[!0-9]*) _lc=0 ;; esac
-  [ "$_lc" -gt 2000 ] && { tail -n 1000 "$APL_LOG" > "$APL_LOG.t" 2>/dev/null && mv -f "$APL_LOG.t" "$APL_LOG" 2>/dev/null; }
+  echo "$_t,$SOC,$VBAT,$IBAT,$PBAT,$TB,$USBV,$TARGET,$_locked,$_w2" >> "$APL_LOG" 2>/dev/null
+  trim_csv
 
   PREV_IBAT="$IBAT"
   sleep 5

@@ -58,7 +58,7 @@ echo "direct_nodes=$(printf '%s\n' "$_nodes" | awk 'NF{printf "%s%s", (n++?",":"
 echo "voltage_uv=${_v}"
 echo "target_ma=${_target}"
 echo "current_node=${_node}"
-if [ -n "$_node" ] && [ -w "$_node" ]; then echo "node_ok=1"; else echo "node_ok=0"; fi
+if [ -n "$_node" ] && node_may_write "$_node"; then echo "node_ok=1"; else echo "node_ok=0"; fi
 echo "battery_current_ma=${_ma}"
 echo "battery_current_abs_ma=${_ma_abs}"
 echo "battery_power_w=${_battery_power_w}"

@@ -57,6 +57,10 @@ patch_one() {
     return 0
   fi
   if [ -n "$_cur" ]; then
+    if ! touch_owned "$_cur"; then
+      log "touch: skip $_t (mounted by another module: $_cur)"
+      return 1
+    fi
     detach_target "$_t" || {
       log "touch: cannot detach existing mount $_t (root=$_cur)"
       return 1
@@ -112,7 +116,12 @@ touch_stop() {
     for _k in nova syna; do
       _t="$TARGET_DIR/${_d}_${_k}_thp_config.ini"
       [ -f "$_t" ] || continue
-      [ -n "$(mount_root "$_t")" ] || continue
+      _cur=$(mount_root "$_t")
+      [ -n "$_cur" ] || continue
+      if ! touch_owned "$_cur"; then
+        log "touch: leave $_t mounted (not ours: $_cur)"
+        continue
+      fi
       detach_target "$_t" || {
         log "touch: unmount failed $_t"
         _fail=1
@@ -149,6 +158,10 @@ case "$1" in
     touch_stop
     exit $?
     ;;
+  stop)
+    touch_stop
+    exit $?
+    ;;
   boot)
     [ "$(cfg_get touch_sample 1)" = "1" ] || exit 0
     touch_start >/dev/null 2>&1
@@ -161,7 +174,7 @@ case "$1" in
     touch_status
     ;;
   *)
-    echo "usage: $0 {on|off|boot|isactive|status}" >&2
+    echo "usage: $0 {on|off|stop|boot|isactive|status}" >&2
     exit 2
     ;;
 esac

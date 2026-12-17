@@ -198,6 +198,7 @@ apply_once() {
 
   if [ "$(cat "$XBT/state/power_mode_applied" 2>/dev/null)" = "$_mode" ] &&
     direct_tier_is_applied "$_mode"; then
+    rm -f "$XBT/state/rewrite_streak" 2>/dev/null
     echo 1 > "$XBT/state/direct_control_active" 2>/dev/null
     return 0
   fi
@@ -249,52 +250,56 @@ apply_once() {
 
       _settled="$XBT/state/inf_settled"
       _settle_ts="$XBT/state/inf_settle_ts"
+      _want_inf=$(tier_target_ma inf 2>/dev/null)
+      case "$_want_inf" in ''|*[!0-9]*) _want_inf=20000 ;; esac
+      _tol=$((_want_inf / 25)); [ "$_tol" -lt 120 ] && _tol=120
 
-      if [ "$_th1" = "1" ] && [ ! -f "$_settled" ] && [ ! -f "$XBT/state/inf_node_capped" ]; then
-        _cur_ma=$(direct_node_read_ma_all 2>/dev/null)
-        case "$_cur_ma" in ''|*[!0-9]*) _cur_ma=0 ;; esac
+      _cur_ma=$(direct_node_read_ma_all 2>/dev/null)
+      case "$_cur_ma" in ''|*[!0-9]*) _cur_ma=0 ;; esac
+      _diff=$((_cur_ma - _want_inf)); [ "$_diff" -lt 0 ] && _diff=$((0 - _diff))
 
+      if [ "$_cur_ma" -gt 0 ] && [ "$_diff" -le "$_tol" ]; then
+        # Node already matches the wanted target (e.g. APL/profile change, or
+        # boot default equal to cap): sync snapshot so the fast path works.
+        _snap_t=$(grep -F 'TARGET|' "$XBT/state/direct_applied" 2>/dev/null | head -n 1 | cut -d'|' -f2)
+        [ "$_snap_t" = "$_want_inf" ] || direct_record_applied "$_want_inf"
+        if [ ! -f "$_settled" ]; then
+          date +%s > "$_settled" 2>/dev/null
+          rm -f "$XBT/state/inf_settle_fail" "$XBT/state/inf_node_capped" "$XBT/state/inf_override_cnt" 2>/dev/null
+          log "charge_guard: inf 稳态 (节点 ${_cur_ma}mA ≈ 目标 ${_want_inf}mA，不再重复写)"
+        fi
+        echo 0 > "$XBT/state/rewrite_streak" 2>/dev/null
+      else
         case "$(cat "$BAT/status" 2>/dev/null)" in
           *Charging*|Full)
-            if [ "$_cur_ma" -ge 10000 ]; then
-
-              date +%s > "$_settle_ts" 2>/dev/null
-            else
-
+            if [ ! -f "$XBT/state/inf_node_capped" ]; then
+              _now=$(date +%s)
               _last=$(cat "$_settle_ts" 2>/dev/null)
               case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
-              _now=$(date +%s)
-              if cg_gap_ok; then
-                if [ $((_now - _last)) -ge 60 ]; then
-                  _fm=$(tier_target_ma inf)
-                  case "$_fm" in ''|*[!0-9]*) _fm=20000 ;; esac
-                  direct_set_current_ma "$_fm" "$_th1" >/dev/null 2>&1
-                  cg_note_write
-                  echo "$_now" > "$_settle_ts" 2>/dev/null
-                  _after=$(direct_node_read_ma_all 2>/dev/null)
-                  case "$_after" in ''|*[!0-9]*) _after=0 ;; esac
-                  _fc="$XBT/state/inf_settle_fail"
-                  _fn=$(cat "$_fc" 2>/dev/null)
-                  case "$_fn" in ''|*[!0-9]*) _fn=0 ;; esac
-
-                  if [ "$_after" -ge 10000 ]; then
-                    rm -f "$_fc" 2>/dev/null
-                    rm -f "$XBT/state/inf_override_cnt" 2>/dev/null
+              if cg_gap_ok && [ $((_now - _last)) -ge 60 ]; then
+                direct_set_current_ma "$_want_inf" "$_th1" 0 >/dev/null 2>&1
+                cg_note_write
+                echo "$_now" > "$_settle_ts" 2>/dev/null
+                _after=$(direct_node_read_ma_all 2>/dev/null)
+                case "$_after" in ''|*[!0-9]*) _after=0 ;; esac
+                _adiff=$((_after - _want_inf)); [ "$_adiff" -lt 0 ] && _adiff=$((0 - _adiff))
+                _fc="$XBT/state/inf_settle_fail"
+                _fn=$(cat "$_fc" 2>/dev/null)
+                case "$_fn" in ''|*[!0-9]*) _fn=0 ;; esac
+                if [ "$_adiff" -le "$_tol" ]; then
+                  rm -f "$_fc" "$XBT/state/inf_node_capped" "$XBT/state/inf_override_cnt" 2>/dev/null
+                  echo "$_now" > "$_settled" 2>/dev/null
+                  echo 0 > "$XBT/state/rewrite_streak" 2>/dev/null
+                  log "charge_guard: inf 设定成功 (节点 ${_cur_ma} -> ${_after} mA，目标 ${_want_inf}mA)"
+                else
+                  _fn=$((_fn + 1))
+                  echo "$_fn" > "$_fc" 2>/dev/null
+                  if [ "$_fn" -ge 3 ]; then
+                    echo "$_after" > "$XBT/state/inf_node_capped" 2>/dev/null
                     echo "$_now" > "$_settled" 2>/dev/null
-                    log "charge_guard: inf 安顿成功 (节点 $_cur_ma -> $_after mA，进入稳态后不再写)"
+                    log "charge_guard: inf 节点无法到达目标 (节点 ${_after}mA / 目标 ${_want_inf}mA，重试 ${_fn} 次) —— 判定节点受限，本次开机停写，重启后重试"
                   else
-                    _fn=$((_fn + 1))
-                    echo "$_fn" > "$_fc" 2>/dev/null
-                    if [ "$_fn" -ge 3 ]; then
-
-                      #
-
-                      echo "$_now" > "$_settled" 2>/dev/null
-                      echo "$_after" > "$XBT/state/inf_node_capped" 2>/dev/null
-                      log "charge_guard: inf 该机型电流节点上限 ${_after}mA(<10A)，已安顿(不再重试)"
-                    else
-                      log "charge_guard: inf 安顿未生效 (节点 $_cur_ma -> $_after mA)，60 秒后重试($_fn/3)"
-                    fi
+                    log "charge_guard: inf 写入未达目标 (节点 ${_cur_ma} -> ${_after} mA，目标 ${_want_inf}mA)，稍后重试(${_fn}/3)"
                   fi
                 fi
               fi
@@ -317,8 +322,8 @@ apply_once() {
                 if [ "$(cat "$XBT/state/direct_control_active" 2>/dev/null)" = "1" ]; then
                   _sc_ma=$(direct_node_read_ma_all 2>/dev/null)
                   case "$_sc_ma" in ''|*[!0-9]*) _sc_ma=0 ;; esac
-                  if [ "$_sc_ma" -lt 10000 ]; then
-
+                  _sc_diff=$((_sc_ma - _want_inf)); [ "$_sc_diff" -lt 0 ] && _sc_diff=$((0 - _sc_diff))
+                  if [ "$_sc_ma" -gt 0 ] && [ "$_sc_diff" -gt "$_tol" ]; then
                     _oc="$XBT/state/inf_override_cnt"
                     _ocn=$(cat "$_oc" 2>/dev/null)
                     case "$_ocn" in ''|*[!0-9]*) _ocn=0 ;; esac
@@ -326,10 +331,10 @@ apply_once() {
                     echo "$_ocn" > "$_oc" 2>/dev/null
                     if [ "$_ocn" -ge 2 ]; then
                       echo "$_sc_ma" > "$XBT/state/inf_node_capped" 2>/dev/null
-                      log "charge_guard: inf 节点被系统反复接管(${_ocn}次，当前${_sc_ma}mA) —— 判定本机型该节点不可控，本次开机停止后续写入（实测不影响实际充电电流）"
+                      log "charge_guard: inf 节点被系统反复接管(${_ocn}次，当前${_sc_ma}mA / 目标${_want_inf}mA) —— 判定本机型该节点不可控，本次开机停止后续写入"
                     else
                       rm -f "$XBT/state/inf_settled" 2>/dev/null
-                      log "charge_guard: inf 自纠正 —— 已落旗但节点仅 ${_sc_ma}mA，清旗重试补写($_ocn/2)"
+                      log "charge_guard: inf 自纠正 —— 已落旗但节点仅/为 ${_sc_ma}mA（目标 ${_want_inf}mA），清旗重试补写($_ocn/2)"
                     fi
                   fi
                 fi
@@ -358,7 +363,6 @@ apply_once() {
       echo 1 > "$XBT/state/direct_control_active" 2>/dev/null
       echo "inf" > "$XBT/state/power_mode_applied" 2>/dev/null
 
-      echo 0 > "$XBT/state/rewrite_streak" 2>/dev/null
       LAST_KEY="inf"
       return 0
     fi
@@ -400,6 +404,12 @@ guard_peer_pids() {
   for _p in $(xbt_pids 'battery_tune_mc/scripts/charge_guard\.sh' 'battery_tune_mc/scripts/charge_guard.sh'); do
     [ "$_p" = "$$" ] && continue
     kill -0 "$_p" 2>/dev/null || continue
+    # Command-substitution children share our session id and command line;
+    # they are helpers, not peer daemons.
+    _pst=$(cat "/proc/$_p/stat" 2>/dev/null)
+    _prest=${_pst##*) }
+    set -- $_prest
+    [ "${4:-}" = "$$" ] && continue
     xbt_cmdline "$_p" || continue
     case "$XBT_CMDLINE" in
       *'charge_guard.sh status'*|*'charge_guard.sh once'*|*'charge_guard.sh stop'*) continue ;;

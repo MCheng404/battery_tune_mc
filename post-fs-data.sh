@@ -1,6 +1,7 @@
 #!/system/bin/sh
 
 XBT=/data/adb/modules/battery_tune_mc
+rm -f "$XBT/state/dt_thermal_ceil" "$XBT/state/dt_curr_cap_ma" 2>/dev/null
 . $XBT/scripts/common.sh
 
 log "pfd: begin"

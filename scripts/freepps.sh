@@ -144,6 +144,10 @@ stop_engine() {
 
 restore_node() {
   stop_engine
+  if is_foreign; then
+    log "freepps: real FreePPS module present, leaving its dir/nodes untouched"
+    return 0
+  fi
   printf '0' > "$FP_FREE" 2>/dev/null
   set_nodes 0
   remove_prop
@@ -194,11 +198,20 @@ case "$1" in
     ;;
   off)
     cfg_set freepps 0
+    if is_foreign; then
+      echo "检测到独立 FreePPS 模块，已让位，未改动其节点"
+      log "freepps: OFF (foreign module present, left untouched)"
+      exit 0
+    fi
     restore_node
     log "freepps: OFF"
     echo "公版PPS已关闭（节点已还原）"
     ;;
   boot)
+    if is_foreign; then
+      log "freepps: boot -> foreign FreePPS module present, yielding"
+      exit 0
+    fi
     if [ "$(cfg_get freepps 0)" = "1" ]; then
       kill_legacy
       start_engine
@@ -213,11 +226,18 @@ case "$1" in
     fi
     ;;
   restore)
+    if is_foreign; then
+      echo "检测到独立 FreePPS 模块，已让位，未改动其节点"
+      exit 0
+    fi
     ensure_dir
     restore_node
     echo "验证节点已还原: qcom=$(cat "$QCOM" 2>/dev/null) mtk=$(cat "$MTK" 2>/dev/null)"
     ;;
   ensure)
+    if is_foreign; then
+      exit 0
+    fi
     ensure_dir || exit 0
     if [ "$(cfg_get freepps 0)" = "1" ]; then
       if is_running; then

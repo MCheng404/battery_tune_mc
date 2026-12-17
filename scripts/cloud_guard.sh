@@ -147,6 +147,12 @@ case "$1" in
   on)
     cfg_set cloud_guard 1
     log "cloud_guard: switch ON (v1h)"
+    watch_start
+    if [ "$(cfg_get unlock 1)" != "1" ]; then
+      echo "✓ 云控屏蔽已开启 (v1h)"
+      echo "解容开关未开启：未挂载 BAA（保持系统原样），仅保存云控屏蔽开关"
+      exit 0
+    fi
     _pick=$(baa_refresh_src 2>&1)
     _out=$(sh $XBT/scripts/baa_ops.sh mount 2>&1); _rc=$?
     setprop ctl.restart batteryantiaging 2>/dev/null
@@ -156,7 +162,6 @@ case "$1" in
       echo "$_out" | tail -n 3
       exit 1
     fi
-    watch_start
     echo "✓ 云控屏蔽已开启 (v1h)"
     echo "载荷: $_pick [$(hash_of "$BAA_SRC" | cut -c1-12)…] 挂载=$(baa_state_cn)"
     ;;
@@ -165,6 +170,12 @@ case "$1" in
     log "cloud_guard: switch OFF (v1g)"
 
     _ret=$(restore_quarantine)
+    if [ "$(cfg_get unlock 1)" != "1" ]; then
+      echo "✓ 云控屏蔽已关闭 (v1g)"
+      echo "归还云端文件: ${_ret} 个"
+      echo "解容开关未开启：未挂载 BAA（保持系统原样）"
+      exit 0
+    fi
     _pick=$(baa_refresh_src 2>&1)
     _out=$(sh $XBT/scripts/baa_ops.sh mount 2>&1); _rc=$?
     setprop ctl.restart batteryantiaging 2>/dev/null
