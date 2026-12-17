@@ -39,7 +39,7 @@ Measured on a Xiaomi 15 Pro: `charge_guard` dropped from roughly 2.1% to 0.2% of
 - Refresh-rate switcher that builds and flashes the selected payload on demand.
 - Charge policy, APL, touch sampling, cycle count, and device status controls.
 - Glasmio-inspired iOS 27 Liquid Glass layout: grouped cards, iOS switches, segmented controls, a floating glass dock, and self-drawn picker sheets / alerts for the KernelSU WebView.
-- Seasonal and festival-aware ambient lighting (dark/light themes) with WebView GPU-composited layers (`backdrop-filter`, `translate3d`, opacity/transform-only animations).
+- Seasonal and festival-aware ambient lighting (dark/light themes) with WebView GPU-composited layers (`backdrop-filter`, `translate3d`, opacity/transform-only animations); tap the theme button 5 times quickly to open the custom ambient hue sheet (presets plus two hue sliders, reset to automatic).
 - Optional WeChat/Alipay sponsor QR codes on the About page.
 
 ---

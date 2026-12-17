@@ -40,6 +40,11 @@
   var season=seasonOf(now.getMonth()+1);
   var root=document.documentElement;
   try{var t=localStorage.getItem('bt-theme');root.setAttribute('data-theme',t==='light'?'light':'dark');}catch(e){root.setAttribute('data-theme','dark');}
+  var ct=null;
+  try{ct=JSON.parse(localStorage.getItem('bt-theme-custom')||'null');}catch(e){ct=null;}
+  if(ct&&typeof ct.h==='number'&&typeof ct.h2==='number'){
+    root.style.setProperty('--h',ct.h);root.style.setProperty('--h2',ct.h2);
+  }else{ct=null;}
   root.setAttribute('data-season',season);
   if(fk)root.setAttribute('data-festival',fk);
   try{
@@ -54,7 +59,7 @@
       root.setAttribute('data-gpu','off');
     }
   }catch(e){root.setAttribute('data-gpu','on');root.classList.add('gpu');}
-  window.__btTheme={season:season,festival:fk,name:names[fk]||''};
+  window.__btTheme={season:season,festival:fk,name:names[fk]||'',custom:!!ct};
 })();</script>
 <style>
 :root{
@@ -263,11 +268,10 @@ body::before{
 
 /* ---- Top bar / large title ---------------------------------------------- */
 .topbar{
-  display:flex;flex-direction:column;align-items:flex-start;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
   padding:2px 2px 0;
 }
-.topbar-actions{width:100%;display:flex;justify-content:flex-end;margin-bottom:6px}
-.topbar-copy{min-width:0;width:100%}
+.topbar-copy{min-width:0;flex:1}
 .large-title{
   margin:0 0 10px;color:var(--fg);
   font-size:var(--t-hero);line-height:1.16;font-weight:700;letter-spacing:-.4px;
@@ -291,6 +295,7 @@ body::before{
 
 .theme-btn{
   width:44px;height:44px;flex:none;border-radius:50%;
+  padding:0;-webkit-appearance:none;appearance:none;line-height:0;overflow:hidden;
   border:1px solid var(--stroke);
   background:var(--card);
   color:var(--fg);
@@ -301,7 +306,7 @@ body::before{
   transition:transform .28s var(--spring),background .24s,color .24s,border-color .24s;
 }
 .theme-btn:active{transform:scale(.9)}
-.theme-btn .ic{width:21px;height:21px;display:block}
+.theme-btn .ic{width:21px;height:21px;display:block;flex:none;pointer-events:none}
 .theme-btn .ic-sun{display:none}
 :root[data-theme="light"] .theme-btn .ic-moon{display:none}
 :root[data-theme="light"] .theme-btn .ic-sun{display:block}
@@ -614,16 +619,16 @@ details[open]>.dbody{animation:foldIn .32s var(--ease-out)}
   transform:rotate(-45deg);
 }
 
-#uiMask,#uiPickMask{
+#uiMask,#uiPickMask,#ctMask{
   position:fixed;inset:0;z-index:120;display:none;
   background:rgba(0,0,0,.38);
   -webkit-backdrop-filter:blur(14px) saturate(130%);
   backdrop-filter:blur(14px) saturate(130%);
 }
-:root[data-theme="dark"] #uiMask,:root[data-theme="dark"] #uiPickMask{background:rgba(0,0,0,.58)}
+:root[data-theme="dark"] #uiMask,:root[data-theme="dark"] #uiPickMask,:root[data-theme="dark"] #ctMask{background:rgba(0,0,0,.58)}
 #uiMask{align-items:center;justify-content:center;padding:14px}
-#uiPickMask{align-items:flex-end;justify-content:center;padding:0}
-#uiMask.show,#uiPickMask.show{display:flex;animation:uiFade .2s var(--ease)}
+#uiPickMask,#ctMask{align-items:flex-end;justify-content:center;padding:0}
+#uiMask.show,#uiPickMask.show,#ctMask.show{display:flex;animation:uiFade .2s var(--ease)}
 @keyframes uiFade{from{opacity:0}to{opacity:1}}
 body.ui-lock{overflow:hidden}
 
@@ -724,6 +729,40 @@ body.ui-lock{overflow:hidden}
   background:var(--accent);color:#fff;border:none;box-shadow:none;
   font-size:var(--t-lg);font-weight:600;
 }
+
+/* ---- Custom ambient theme sheet ---------------------------------------- */
+.ct-body{display:flex;flex-direction:column;gap:12px;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 2px}
+.ct-note{font-size:var(--t-sm);line-height:1.5;color:var(--secondary);padding:0 4px}
+.ct-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 4px 0}
+.ct-row b{font-size:var(--t-lg);font-weight:590;color:var(--fg)}
+.ct-row span{font-size:var(--t-sm);font-weight:500;color:var(--secondary);font-variant-numeric:tabular-nums}
+.ct-slider{
+  -webkit-appearance:none;appearance:none;
+  width:100%;height:44px;margin:0;padding:0;background:transparent;cursor:pointer;
+}
+.ct-slider::-webkit-slider-runnable-track{
+  height:10px;border-radius:var(--r-pill);
+  background:linear-gradient(90deg,hsl(0 82% 58%),hsl(60 82% 58%),hsl(120 82% 58%),hsl(180 82% 58%),hsl(240 82% 58%),hsl(300 82% 58%),hsl(360 82% 58%));
+}
+.ct-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;
+  width:26px;height:26px;margin-top:-8px;border-radius:50%;
+  background:#fff;border:1px solid rgba(0,0,0,.12);
+  box-shadow:0 2px 8px rgba(0,0,0,.25);
+}
+.ct-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:2px 2px 4px}
+.ct-preset{
+  height:44px;border-radius:var(--r-pill);padding:0;
+  border:1px solid var(--stroke);color:var(--fg);font:inherit;font-size:var(--t-sm);font-weight:600;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  background:var(--tile);transition:transform .2s var(--spring),border-color .2s,box-shadow .2s;
+}
+.ct-preset:active{transform:scale(.94)}
+.ct-preset.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.ct-preset.sw{background:linear-gradient(135deg,hsl(var(--ph) 74% 58%),hsl(var(--ph2) 74% 58%));color:transparent}
+.ct-preset.sw::after{content:'';position:absolute}
+.ct-act{display:flex;gap:10px;padding-top:2px}
+.ct-act .btn{flex:1;min-height:48px;font-size:var(--t-md);border-radius:var(--r-pill)}
 
 /* ---- Toast -------------------------------------------------------------- */
 #toast{
@@ -928,16 +967,14 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
 
 <div class="wrap">
   <header class="topbar">
-    <div class="topbar-actions">
-      <button class="theme-btn" id="themeBtn" type="button" title="切换主题" aria-label="切换主题">
-        <svg class="ic ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-        <svg class="ic ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-      </button>
-    </div>
     <div class="topbar-copy">
       <h1 class="large-title">电池解容工具箱</h1>
       <span class="badge" id="devBadge">识别中…</span>
     </div>
+    <button class="theme-btn" id="themeBtn" type="button" title="切换主题（连续点击 5 次自定义）" aria-label="切换主题，连续点击 5 次自定义">
+      <svg class="ic ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      <svg class="ic ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
   </header>
 
   <section class="section" id="overview">
@@ -1080,7 +1117,7 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
         </span>
       </div>
       <div class="row">
-        <div class="ri"><b>主题</b><span>按当前季节与节日自动调整环境光</span></div>
+        <div class="ri"><b>主题</b><span>按当前季节与节日自动调整环境光；连续点击右上角主题按钮 5 次可自定义</span></div>
         <span class="about-val" id="themeNow">—</span>
       </div>
       <div class="row">
@@ -1159,6 +1196,33 @@ html.booting .tile.breath{animation:none!important;background:var(--tile);box-sh
     <div class="ui-sheet-t" id="uiPickTitle">请选择</div>
     <div class="ui-opts" id="uiPickList"></div>
     <button class="btn ghost" id="uiPickCancel" type="button">取消</button>
+  </div>
+</div>
+
+<div id="ctMask" aria-hidden="true">
+  <div class="ui-sheet" role="dialog" aria-modal="true" aria-labelledby="ctTitle">
+    <div class="ui-sheet-t" id="ctTitle">自定义主题</div>
+    <div class="ct-body">
+      <div class="ct-note">拖动色相调整环境光，修改会立即生效并记住；单次点击右上角主题按钮仍切换深浅色。</div>
+      <div class="ct-row"><b>主环境光</b><span id="ctHVal">—</span></div>
+      <input class="ct-slider" id="ctH" type="range" min="0" max="360" step="1" value="220" aria-label="主环境光色相">
+      <div class="ct-row"><b>辅环境光</b><span id="ctH2Val">—</span></div>
+      <input class="ct-slider" id="ctH2" type="range" min="0" max="360" step="1" value="265" aria-label="辅环境光色相">
+      <div class="ct-presets" id="ctPresets">
+        <button class="ct-preset" type="button" data-auto="1">跟随日期</button>
+        <button class="ct-preset sw" type="button" data-h="158" data-h2="338" style="--ph:158;--ph2:338" aria-label="春绿"></button>
+        <button class="ct-preset sw" type="button" data-h="190" data-h2="222" style="--ph:190;--ph2:222" aria-label="夏青"></button>
+        <button class="ct-preset sw" type="button" data-h="30" data-h2="12" style="--ph:30;--ph2:12" aria-label="秋橙"></button>
+        <button class="ct-preset sw" type="button" data-h="220" data-h2="265" style="--ph:220;--ph2:265" aria-label="冬蓝"></button>
+        <button class="ct-preset sw" type="button" data-h="275" data-h2="310" style="--ph:275;--ph2:310" aria-label="紫霞"></button>
+        <button class="ct-preset sw" type="button" data-h="330" data-h2="25" style="--ph:330;--ph2:25" aria-label="樱粉"></button>
+        <button class="ct-preset sw" type="button" data-h="42" data-h2="18" style="--ph:42;--ph2:18" aria-label="暖金"></button>
+      </div>
+      <div class="ct-act">
+        <button class="btn ghost" id="ctAuto" type="button">恢复自动</button>
+        <button class="btn" id="ctDone" type="button">完成</button>
+      </div>
+    </div>
   </div>
 </div>
 <script>
@@ -1282,6 +1346,91 @@ function applyTheme(t,animate){
   try{localStorage.setItem('bt-theme',t);}catch(e){}
   if(animate){clearTimeout(_txTimer);_txTimer=setTimeout(function(){root.classList.remove('theme-tx');},380);}
 }
+
+// ---- Custom ambient theme (5 quick taps on the theme button) -------------
+var THEME_CUSTOM_KEY='bt-theme-custom';
+function getCustomTheme(){
+  try{
+    var c=JSON.parse(localStorage.getItem(THEME_CUSTOM_KEY)||'null');
+    if(c&&typeof c.h==='number'&&typeof c.h2==='number')return {h:c.h,h2:c.h2};
+  }catch(e){}
+  return null;
+}
+function syncThemeNow(){
+  var t=window.__btTheme||{},el=$('themeNow');
+  if(!el)return;
+  if(t.custom){el.textContent='自定义配色';return;}
+  var sn={spring:'春季',summer:'夏季',autumn:'秋季',winter:'冬季'};
+  el.textContent=t.name?('节日 · '+t.name):((sn[t.season]||'自动')+'主题');
+}
+function applyCustomTheme(c){
+  var root=document.documentElement;
+  if(c&&typeof c.h==='number'&&typeof c.h2==='number'){
+    c={h:((Math.round(c.h)%360)+360)%360,h2:((Math.round(c.h2)%360)+360)%360};
+    root.style.setProperty('--h',c.h);
+    root.style.setProperty('--h2',c.h2);
+    try{localStorage.setItem(THEME_CUSTOM_KEY,JSON.stringify(c));}catch(e){}
+    if(window.__btTheme)window.__btTheme.custom=true;
+  }else{
+    root.style.removeProperty('--h');
+    root.style.removeProperty('--h2');
+    try{localStorage.removeItem(THEME_CUSTOM_KEY);}catch(e){}
+    if(window.__btTheme)window.__btTheme.custom=false;
+  }
+  syncThemeNow();
+}
+function markCtPreset(c){
+  var list=$('ctPresets');if(!list)return;
+  var bs=list.querySelectorAll('.ct-preset');
+  for(var i=0;i<bs.length;i++){
+    var b=bs[i],on=false;
+    if(b.getAttribute('data-auto')==='1')on=!c;
+    else on=!!c&&Number(b.getAttribute('data-h'))===Number(c.h)&&Number(b.getAttribute('data-h2'))===Number(c.h2);
+    b.classList.toggle('on',on);
+  }
+}
+function syncCtSliders(c){
+  var cs=getComputedStyle(document.documentElement);
+  var h=c?c.h:parseFloat(cs.getPropertyValue('--h'));
+  var h2=c?c.h2:parseFloat(cs.getPropertyValue('--h2'));
+  if(!isFinite(h))h=220;if(!isFinite(h2))h2=265;
+  h=((Math.round(h)%360)+360)%360;h2=((Math.round(h2)%360)+360)%360;
+  $('ctH').value=h;$('ctH2').value=h2;
+  $('ctHVal').textContent=h+'°';$('ctH2Val').textContent=h2+'°';
+  markCtPreset(c||null);
+}
+function openThemeCustom(){
+  var mask=$('ctMask');if(!mask)return;
+  syncCtSliders(getCustomTheme());
+  mask.classList.add('show');mask.setAttribute('aria-hidden','false');
+  document.body.classList.add('ui-lock');
+}
+function closeThemeCustom(){
+  var mask=$('ctMask');if(!mask)return;
+  mask.classList.remove('show');mask.setAttribute('aria-hidden','true');
+  if(!document.querySelector('#uiMask.show,#uiPickMask.show'))document.body.classList.remove('ui-lock');
+}
+(function bindThemeCustom(){
+  var mask=$('ctMask');if(!mask)return;
+  function onSlide(){
+    var c={h:Number($('ctH').value),h2:Number($('ctH2').value)};
+    applyCustomTheme(c);
+    $('ctHVal').textContent=c.h+'°';$('ctH2Val').textContent=c.h2+'°';
+    markCtPreset(c);
+  }
+  $('ctH').oninput=onSlide;$('ctH2').oninput=onSlide;
+  $('ctPresets').addEventListener('click',function(e){
+    var b=e.target.closest?e.target.closest('.ct-preset'):null;if(!b)return;
+    if(b.getAttribute('data-auto')==='1'){applyCustomTheme(null);syncCtSliders(null);}
+    else{
+      var c={h:Number(b.getAttribute('data-h')),h2:Number(b.getAttribute('data-h2'))};
+      applyCustomTheme(c);syncCtSliders(c);
+    }
+  });
+  $('ctAuto').onclick=function(){applyCustomTheme(null);syncCtSliders(null);toast('已恢复跟随日期');};
+  $('ctDone').onclick=closeThemeCustom;
+  mask.onclick=function(e){if(e.target===mask)closeThemeCustom();};
+})();
 
 function batState(s){
   var t=String(s||'').trim().toLowerCase();
@@ -1707,7 +1856,21 @@ function setCycle(v){
   });
 }
 
-$('themeBtn').onclick=function(){var cur=document.documentElement.getAttribute('data-theme');applyTheme(cur==='light'?'dark':'light',true);};
+(function(){
+  var btn=$('themeBtn');if(!btn)return;
+  var taps=0,last=0,timer=0;
+  btn.onclick=function(){
+    var now=Date.now();
+    if(now-last>1800)taps=0;
+    last=now;clearTimeout(timer);timer=setTimeout(function(){taps=0;},1800);
+    if(taps===0){
+      var cur=document.documentElement.getAttribute('data-theme');
+      applyTheme(cur==='light'?'dark':'light',true);
+    }
+    taps++;
+    if(taps>=5){taps=0;clearTimeout(timer);openThemeCustom();}
+  };
+})();
 $('unlockToggle').onchange=function(){setUnlock(this.checked);};
 $('cloudToggle').onchange=function(){setCloud(this.checked);};
 $('freeppsToggle').onchange=function(){setFreepps(this.checked);};
@@ -1815,11 +1978,7 @@ function syncDev(){
 }
 
 applyTheme(document.documentElement.getAttribute('data-theme')||'dark',false);
-(function(){
-  var t=window.__btTheme||{},el=$('themeNow');
-  var sn={spring:'春季',summer:'夏季',autumn:'秋季',winter:'冬季'};
-  if(el)el.textContent=t.name?('节日 · '+t.name):((sn[t.season]||'自动')+'主题');
-})();
+syncThemeNow();
 
 syncDev();
 setTimeout(function(){syncCycle();},600);
