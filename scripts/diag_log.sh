@@ -289,11 +289,15 @@ case "$1" in
       echo "  运行时 free 文件                   = [$(cat /data/adb/modules/freepps/free 2>/dev/null)]  (1=锁定 / 0=暂停)"
       echo "  disable 文件                       = $([ -f /data/adb/modules/freepps/disable ] && echo '存在(模块被禁用)' || echo '无')"
       _fpc=0
-      for _p in /proc/[0-9]*; do
-        case "$(timeout 1 cat $_p/cmdline 2>/dev/null | tr '\0' ' ')" in
-          *battery_tune_mc/bin/freepps*) _fpc=$((_fpc + 1)) ;;
-        esac
-      done
+      if command -v xbt_pids >/dev/null 2>&1; then
+        _fpc=$(xbt_pids 'battery_tune_mc/bin/[f]reepps' 'battery_tune_mc/bin/freepps' | wc -l)
+      else
+        for _p in /proc/[0-9]*; do
+          case "$(cat "$_p/cmdline" 2>/dev/null)" in
+            *battery_tune_mc/bin/freepps*) _fpc=$((_fpc + 1)) ;;
+          esac
+        done
+      fi
       echo "  freepps 进程数                     = $_fpc"
       echo "  --- 判读（重要）---"
       echo "  · pd_verifed=1 的含义：模块【伪造了「PD 已验证」】，让不支持小米金标协议的"
@@ -326,7 +330,7 @@ case "$1" in
       echo
       echo "--- 模块 state 目录 ---"
       for _p in "$XBT"/state/*; do
-        [ -f "$_p" ] && echo "$(basename $_p) = $(cat "$_p" 2>/dev/null | head -c 120 | tr '\n' ' ')"
+        [ -f "$_p" ] && echo "$(basename $_p) = $(head -c 120 "$_p" 2>/dev/null | awk '{printf "%s ", $0}')"
       done
       echo
       echo "--- 配置（非注释行）---"

@@ -147,7 +147,7 @@ show_info() {
   _mt=$(stat -c %Y "$f" 2>/dev/null)
   [ -n "$_mt" ] && echo "修改时间: $(date -d @$_mt '+%F %T' 2>/dev/null || echo $_mt)"
   echo "sha256 : $(hash_of "$f")"
-  _mg=$(od -An -tx1 -N4 "$f" 2>/dev/null | tr -d ' \n')
+  _mg=$(od -An -tx1 -N4 "$f" 2>/dev/null | awk '{for(i=1;i<=NF;i++) printf "%s", $i}')
   echo "magic  : $_mg $( [ "$_mg" = "d7b7ab1e" ] && echo '(标准dtbo)' || echo '(注意:非标准头)' )"
 }
 

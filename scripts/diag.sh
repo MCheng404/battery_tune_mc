@@ -59,7 +59,7 @@ _ddev="/dev/block/by-name/dtbo_${_dslot#_}"
 _dlimg=""
 _dsha=""; _dtsz=""
 if [ -e "$_ddev" ]; then
-  _hdr64=$(dd if="$_ddev" bs=64 count=1 2>/dev/null | od -A n -t x1 | tr -d ' \n')
+  _hdr64=$(dd if="$_ddev" bs=64 count=1 2>/dev/null | od -A n -t x1 | awk '{for(i=1;i<=NF;i++) printf "%s", $i}')
   _tsz_hex=$(echo "$_hdr64" | cut -c9-16)
   if [ "${#_tsz_hex}" = "8" ]; then
     _dtsz=$((0x$_tsz_hex)) || _dtsz=""
@@ -70,7 +70,7 @@ if [ -e "$_ddev" ]; then
     echo "数据区sha  : $_dsha"
 
     _dt_ok=1
-    _idv=$(dd if="$_ddev" bs=4 skip=10 count=1 2>/dev/null | od -A n -t x1 | tr -d ' \n')
+    _idv=$(dd if="$_ddev" bs=4 skip=10 count=1 2>/dev/null | od -A n -t x1 | awk '{for(i=1;i<=NF;i++) printf "%s", $i}')
     if [ -n "$_idv" ] && [ "$_idv" != "00000000" ]; then
       echo "镜像标记   : 0x$_idv (解容镜像✔)"
     else
@@ -123,7 +123,7 @@ _dtbase=""
 for b in /proc/device-tree/soc /proc/device-tree/soc@0; do
   [ -d "$b/mca_strategy_quick_charge" ] && { _dtbase="$b"; break; }
 done
-_rdx() { od -A n -t x1 "$1" 2>/dev/null | tr -d ' \n'; }
+_rdx() { od -A n -t x1 "$1" 2>/dev/null | awk '{for(i=1;i<=NF;i++) printf "%s", $i}'; }
 _rdx_any() {
 
   for _p in strategy-fg mca_strategy_buckchg_class mca_strategy_quick_charge; do
@@ -245,7 +245,7 @@ scan_nodes() {
 echo "--- xm_power 全量扫描（*curr* / *limit* / *thermal* / *chg*）---"
 scan_nodes /sys/class/xm_power 4
 echo "--- power_supply 设备列表 ---"
-ls /sys/class/power_supply/ 2>/dev/null | tr '\n' ' '; echo
+ls /sys/class/power_supply/ 2>/dev/null | awk 'NF{printf "%s ", $0}'; echo
 echo "--- power_supply 全量 *current* / *curr* / constant_charge* 节点 ---"
 scan_nodes /sys/class/power_supply 2
 
@@ -302,7 +302,7 @@ done
 echo "【F】设备树功率上限 / PPS 开关（大端 u32，用字节还原）"
 
 _dtbe()    { od -An -tu1 -N4 "$1" 2>/dev/null | awk '{printf "%d", $1*16777216+$2*65536+$3*256+$4}'; }
-_dtbytes() { od -An -tu1 "$1" 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ *//;s/ *$//'; }
+_dtbytes() { od -An -tu1 "$1" 2>/dev/null | awk '{for(i=1;i<=NF;i++) printf "%s%s", (n++?" ":""), $i}'; }
 _dtcnt()   { od -An -tu1 "$1" 2>/dev/null | wc -w; }
 for _spec in \
   "/proc/device-tree/soc/mca_protocol_pd_class/max_power|PD协议功率上限(W)" \
@@ -355,8 +355,8 @@ echo "     时刻,充电电流限制,输入电流限制,电池mA,VBUSmV"
 _i=0
 while [ $_i -lt 6 ]; do
   _t=$(date '+%H:%M:%S')
-  _ic=$(cat /sys/class/xm_power/charger/charge_interface/ichg_limit 2>/dev/null | tr '\n' ';')
-  _in=$(cat /sys/class/xm_power/charger/charge_interface/iin_limit 2>/dev/null | tr '\n' ';')
+  _ic=$(cat /sys/class/xm_power/charger/charge_interface/ichg_limit 2>/dev/null | awk '{printf "%s;", $0}')
+  _in=$(cat /sys/class/xm_power/charger/charge_interface/iin_limit 2>/dev/null | awk '{printf "%s;", $0}')
   _ib=$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)
   _ib=$(( ${_ib:-0} / 1000 )); [ $_ib -lt 0 ] && _ib=$((-_ib))
   _vb=$(cat /sys/class/power_supply/usb/voltage_now 2>/dev/null)

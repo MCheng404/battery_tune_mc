@@ -57,7 +57,7 @@ if [ "$_CUR" -lt "$TARGET" ]; then
   dd if=/dev/zero of="$OUT" bs=1 count=1 seek=$(( TARGET - 1 )) conv=notrunc 2>/dev/null
 fi
 
-_MAGIC=$(od -A n -t x1 -N 4 "$OUT" 2>/dev/null | tr -d ' ')
+_MAGIC=$(od -A n -t x1 -N 4 "$OUT" 2>/dev/null | awk '{for(i=1;i<=NF;i++) printf "%s", $i}')
 if [ "$_MAGIC" != "d7b7ab1e" ]; then
   echo "!! 构建失败: magic=$_MAGIC (期望 d7b7ab1e)"; rm -f "$OUT"; exit 1
 fi

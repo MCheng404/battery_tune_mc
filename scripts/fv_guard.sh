@@ -11,7 +11,7 @@ _guard_alive() {
   case "$_p" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$_p" 2>/dev/null || return 1
 
-  _cl=$(timeout 1 cat "/proc/$_p/cmdline" 2>/dev/null | tr '\0' ' ')
+  _cl=$(timeout 1 cat "/proc/$_p/cmdline" 2>/dev/null)
   case "$_cl" in
     *fv_guard*|*fv_handler*|*inotifyd*) return 0 ;;
   esac

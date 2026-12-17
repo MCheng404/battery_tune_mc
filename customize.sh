@@ -69,6 +69,16 @@ _MIG_KEYS="unlock fv_guard pss_disable pss_low_soc pss_low_hyst cycle_fake backu
 
 xbt_kill_all_old() {
   command -v pgrep >/dev/null 2>&1 || return 0
+  # Kill toybox `tr` applets left spinning on EOF by older versions
+  # (parent cmdline = this module). Must run before the parents are killed
+  # so the parent path is still readable.
+  for _tp in $(pgrep -x tr 2>/dev/null); do
+    _tpp=$(awk '{print $4}' "/proc/$_tp/stat" 2>/dev/null)
+    case "$_tpp" in ''|*[!0-9]*) continue ;; esac
+    case "$(cat "/proc/$_tpp/cmdline" 2>/dev/null)" in
+      *battery_tune_mc*) kill -9 "$_tp" 2>/dev/null ;;
+    esac
+  done
   for _pat in 'battery_tune_mc/scripts/charge_guard\.sh' \
               'battery_tune_mc/scripts/cycle_guard\.sh' \
               'battery_tune_mc/scripts/cloud_guard\.sh' \

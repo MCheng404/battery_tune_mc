@@ -10,7 +10,7 @@ _guard_alive() {
   case "$_p" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$_p" 2>/dev/null || return 1
 
-  case "$(timeout 1 cat "/proc/$_p/cmdline" 2>/dev/null | tr '\0' ' ')" in
+  case "$(timeout 1 cat "/proc/$_p/cmdline" 2>/dev/null)" in
     *cycle_guard*) return 0 ;;
   esac
   return 1

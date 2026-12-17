@@ -29,6 +29,33 @@ esac
 # ============================================================================
 
 # ============================================================================
+# Read /proc/<pid>/cmdline WITHOUT external helpers (no tr/cat fork).
+# mksh's `read -d ''` splits on NUL, so this reconstructs a space-joined
+# command line in a shell variable. The old `tr '\0' ' '` approach spawned a
+# toybox applet per PID; on some ROMs toybox tr spins forever on EOF from
+# procfs (read() keeps returning 0), wedging charge_guard inside $(...).
+xbt_cmdline() {
+  XBT_CMDLINE=""
+  _xc_pid="$1"
+  case "$_xc_pid" in ''|*[!0-9]*) return 1 ;; esac
+  [ -r "/proc/$_xc_pid/cmdline" ] || return 1
+  while IFS= read -r -d '' _xc_t; do
+    XBT_CMDLINE="${XBT_CMDLINE:+$XBT_CMDLINE }$_xc_t"
+  done < "/proc/$_xc_pid/cmdline" 2>/dev/null
+  if [ -z "$XBT_CMDLINE" ] && [ -s "/proc/$_xc_pid/cmdline" ]; then
+    # Fallback for shells without `read -d` (NULs are dropped, no spaces).
+    XBT_CMDLINE=$(cat "/proc/$_xc_pid/cmdline" 2>/dev/null)
+  fi
+  [ -n "$XBT_CMDLINE" ]
+}
+
+# Print NUL-separated records of a file as lines (shell builtin, no tr).
+xbt_nul_lines() {
+  while IFS= read -r -d '' _xn_t; do
+    printf '%s\n' "$_xn_t"
+  done < "$1" 2>/dev/null
+}
+
 xbt_clean_stuck_tr() {
   _killed=0
   for _tp in $(pgrep -x tr 2>/dev/null); do
@@ -36,11 +63,21 @@ xbt_clean_stuck_tr() {
     _ppid=$(awk '{print $4}' "/proc/$_tp/stat" 2>/dev/null)
     _cpu=$(awk '{print $14+$15}' "/proc/$_tp/stat" 2>/dev/null)
     case "$_ppid$_cpu" in ''|*[!0-9]*) continue ;; esac
+    _bad=0
     if [ "$_ppid" = "1" ] && [ "$_cpu" -ge 600 ]; then
+      _bad=1
+    elif [ "$_cpu" -ge 120 ]; then
+      # Stuck tr whose parent is one of our own scripts (e.g. an old
+      # charge_guard waiting on $(tr ... < /proc/PID/cmdline)).
+      _pc=""
+      xbt_cmdline "$_ppid" && _pc="$XBT_CMDLINE"
+      case "$_pc" in *battery_tune_mc*) _bad=1 ;; esac
+    fi
+    if [ "$_bad" = "1" ]; then
       kill -9 "$_tp" 2>/dev/null && _killed=$((_killed + 1))
     fi
   done
-  [ "$_killed" -gt 0 ] && log "xbt: 清理卡死 tr $_killed 个（孤儿+CPU>=600s）"
+  [ "$_killed" -gt 0 ] && log "xbt: 清理卡死 tr $_killed 个（EOF 自旋）"
   return 0
 }
 
@@ -99,16 +136,16 @@ xbt_pids() {
   if command -v pgrep >/dev/null 2>&1; then
     for _pid in $(pgrep -f "$_pat" 2>/dev/null); do
       [ "$_pid" = "$$" ] && continue
-      _cmd=$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null)
-      case "$_cmd" in *"$_lit"*) echo "$_pid" ;; esac
+      xbt_cmdline "$_pid" || continue
+      case "$XBT_CMDLINE" in *"$_lit"*) echo "$_pid" ;; esac
     done
     return 0
   fi
   for _p in /proc/[0-9]*; do
     _pid=${_p#/proc/}
     [ "$_pid" = "$$" ] && continue
-    _cmd=$(tr '\0' ' ' < "$_p/cmdline" 2>/dev/null)
-    case "$_cmd" in *"$_lit"*) echo "$_pid" ;; esac
+    xbt_cmdline "$_pid" || continue
+    case "$XBT_CMDLINE" in *"$_lit"*) echo "$_pid" ;; esac
   done
 }
 
@@ -118,8 +155,8 @@ pid_alive() {
   [ -d "/proc/$_pid" ] || return 1
   kill -0 "$_pid" 2>/dev/null || return 1
   [ -z "$_tok" ] && return 0
-  _cmd=$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null)
-  case "$_cmd" in *"$_tok"*) return 0 ;; esac
+  xbt_cmdline "$_pid" || return 1
+  case "$XBT_CMDLINE" in *"$_tok"*) return 0 ;; esac
   return 1
 }
 xbt_kill() {
@@ -260,7 +297,7 @@ detect_dt_thermal_ceil() {
     [ -r "$_c" ] && { _f="$_c"; break; }
   done
   [ -n "$_f" ] || return 1
-  _up=$(tr '\0' '\n' < "$_f" 2>/dev/null | awk '
+  _up=$(xbt_nul_lines "$_f" | awk '
     NF { a[++n]=$0 }
     END {
       cut=""

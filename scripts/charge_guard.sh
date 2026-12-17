@@ -400,8 +400,8 @@ guard_peer_pids() {
   for _p in $(xbt_pids 'battery_tune_mc/scripts/charge_guard\.sh' 'battery_tune_mc/scripts/charge_guard.sh'); do
     [ "$_p" = "$$" ] && continue
     kill -0 "$_p" 2>/dev/null || continue
-    _gc=$(tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null)
-    case "$_gc" in
+    xbt_cmdline "$_p" || continue
+    case "$XBT_CMDLINE" in
       *'charge_guard.sh status'*|*'charge_guard.sh once'*|*'charge_guard.sh stop'*) continue ;;
     esac
     echo "$_p"
@@ -428,6 +428,7 @@ case "$ONCE" in
     done
 
     rm -f "$XBT/state/inf_settled" "$XBT/state/inf_settle_ts" "$XBT/state/inf_selfcheck_ts" 2>/dev/null
+    rm -f "$XBT/state/cg.pid" 2>/dev/null
     policy_suspend_set 0
     rm -f "$XBT/state/policy_was_on" "$XBT/state/policy_suspended" "$XBT/state/policy_applied_ma" \
           "$XBT/state/policy_wall_applied" "$XBT/state/tw_active" "$XBT/state/tw_changed" "$XBT/state/dyn_cut" 2>/dev/null

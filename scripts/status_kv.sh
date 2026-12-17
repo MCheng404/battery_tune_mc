@@ -54,7 +54,7 @@ else
 fi
 
 echo "direct_control=$(if [ -n "$_nodes" ]; then echo 1; else echo 0; fi)"
-echo "direct_nodes=$(echo "$_nodes" | tr '\n' ',' | sed 's/,$//')"
+echo "direct_nodes=$(printf '%s\n' "$_nodes" | awk 'NF{printf "%s%s", (n++?",":""), $0}')"
 echo "voltage_uv=${_v}"
 echo "target_ma=${_target}"
 echo "current_node=${_node}"
